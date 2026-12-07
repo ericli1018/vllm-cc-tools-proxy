@@ -48,6 +48,10 @@ export function configureModelRoutes(env) {
         && !['compat', 'passthrough'].includes(entry.tool_reference_mode)) {
       throw new Error(`Model route ${alias}: tool_reference_mode must be compat or passthrough`);
     }
+    if (Object.hasOwn(entry, 'media_history_max_total_images')
+        && (!Number.isSafeInteger(entry.media_history_max_total_images) || entry.media_history_max_total_images < 0 || entry.media_history_max_total_images > 256)) {
+      throw new Error(`Model route ${alias}: media_history_max_total_images must be an integer between 0 and 256`);
+    }
     routes[alias] = Object.freeze({
       url, protocol, model, apiKey, alias,
       compactUseRoute: entry.compact_use_route ?? true,
@@ -56,6 +60,7 @@ export function configureModelRoutes(env) {
       ...(entry.thinking_budget_enabled === undefined ? {} : { thinkingBudgetEnabled: entry.thinking_budget_enabled }),
       ...(entry.thinking_budget_format === undefined ? {} : { thinkingBudgetFormat: entry.thinking_budget_format }),
       ...(entry.tool_reference_mode === undefined ? {} : { toolReferenceMode: entry.tool_reference_mode }),
+      ...(entry.media_history_max_total_images === undefined ? {} : { mediaHistoryMaxTotalImages: entry.media_history_max_total_images }),
     });
   }
   if (!Object.keys(routes).length) throw new Error('Model routes cannot be empty');

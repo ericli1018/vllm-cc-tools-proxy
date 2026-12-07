@@ -40,7 +40,7 @@ import { toOpenAIRequest, adaptOpenAIResponse } from './openai-upstream-adapter.
 import { countOpenAIInputTokens, tokenizeOnRoute } from './token-count.js';
 import { isExplicitVllmBusyResponse, waitForRetry } from './base-busy-retry.js';
 import { VERSION } from '../version.js';
-import { RuntimeTelemetry, formatStartupBanner } from '../proxy/runtime-telemetry.js';
+import { RuntimeTelemetry } from '../proxy/runtime-telemetry.js';
 import { RuntimeClockRegistry, injectRuntimeClockReminder } from '../proxy/runtime-clock.js';
 import {
   DirectedVisualStore,
@@ -128,6 +128,39 @@ function restoreRoutedClientModel(response) {
   return { ...response, model: alias };
 }
 
+// Apply the selected backend's actual image ceiling both before media work and
+// after transformations (PDFs can create new image blocks). The final pass only
+// enforces the total ceiling; the historical PATH window is evaluated at ingress.
+function applyMediaHistoryBudget(request, config, route, stage = 'outbound') {
+  if (!config.mediaHistoryNormalizationEnabled) return { request, changed: false };
+  const maxTotalImages = route?.mediaHistoryMaxTotalImages ?? config.mediaHistoryMaxTotalImages ?? 8;
+  const maxPathImages = stage === 'ingress' ? (config.mediaHistoryMaxPathImages ?? 4) : Number.MAX_SAFE_INTEGER;
+  const normalized = normalizeMediaHistory(request?.messages, {
+    enabled: true, maxPathImages, maxTotalImages,
+    maxDecodedBytes: config.limits.maxDecodedBytes,
+  });
+  if (!normalized.changed) return { request, changed: false };
+  const summary = normalized.summary;
+  log(config, 'info', stage === 'ingress' ? 'media_history_normalized' : 'media_history_outbound_normalized', {
+    requestId: baseRouteContext.getStore()?.requestId,
+    route_alias: route?.alias || null,
+    total_images: summary.totalImages,
+    path_backed_images: summary.pathBackedImages,
+    pathless_images: summary.pathlessImages,
+    retained_path_images: summary.retainedPathImages,
+    released_path_images: summary.releasedPathImages,
+    released_unavailable_images: summary.releasedUnavailableImages,
+    retained_total_images: summary.retainedTotalImages,
+    released_total_images: summary.releasedTotalImages,
+    released_decoded_bytes: summary.releasedDecodedBytes,
+    max_path_images: config.mediaHistoryMaxPathImages ?? 4,
+    max_total_images: maxTotalImages,
+    stage,
+    persistence: 'none',
+  });
+  return { request: { ...request, messages: normalized.messages }, changed: true };
+}
+
 async function fetchUpstream(request, config, incomingHeaders, signal, path = '/v1/messages', {
   onResponseChunk = null,
   onBusyEvent = null,
@@ -143,7 +176,8 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
   const selectedBaseModel = selectBaseModel(request?.model, selectedRoute.model);
   // Runtime context is normalized once at client-request ingress. Never refresh it
   // here: this function can run multiple times during one managed interaction.
-  const upstreamRequest = rewriteBaseRequest(request, selectedRoute.model);
+  const outbound = applyMediaHistoryBudget(request, config, selectedRoute);
+  const upstreamRequest = rewriteBaseRequest(outbound.request, selectedRoute.model);
   log(config, 'info', 'base_model_selected', {
     client_model: String(request?.model || ''),
     upstream_model: selectedBaseModel.model,
@@ -1384,26 +1418,9 @@ export function createProxyServer(config, dependencies = {}) {
       const mediaConfig = mediaConfigForRoute(pinnedBaseRoute, config, { countOnly: messagesPath === '/v1/messages/count_tokens' });
       baseRouteContext.enterWith({ route: pinnedBaseRoute, requestId, clientModelAlias: pinnedBaseRoute.alias || '' });
       clientSessionId = claudeCodeSessionId(req.headers, original);
-      const mediaHistory = normalizeMediaHistory(original.messages, {
-        enabled: config.mediaHistoryNormalizationEnabled,
-        maxPathImages: config.mediaHistoryMaxPathImages,
-        maxDecodedBytes: config.limits.maxDecodedBytes,
-      });
-      const mediaHistoryRewritten = mediaHistory.changed;
-      if (mediaHistoryRewritten) {
-        original = { ...original, messages: mediaHistory.messages };
-        log(config, 'info', 'media_history_normalized', {
-          requestId,
-          total_images: mediaHistory.summary.totalImages,
-          path_backed_images: mediaHistory.summary.pathBackedImages,
-          pathless_images: mediaHistory.summary.pathlessImages,
-          retained_path_images: mediaHistory.summary.retainedPathImages,
-          released_path_images: mediaHistory.summary.releasedPathImages,
-          released_decoded_bytes: mediaHistory.summary.releasedDecodedBytes,
-          max_path_images: config.mediaHistoryMaxPathImages,
-          persistence: 'none',
-        });
-      }
+      // Clock identities must be derived from the original client turn, not a
+      // rolling image window. Otherwise releasing an old user image changes the
+      // turn key and the immutable historical timestamp can disappear.
       const toolResultContinuation = isToolResultContinuation(original.messages);
       const runtimeClockEligible = messagesPath === '/v1/messages' || messagesPath === '/v1/messages/count_tokens';
       const runtimeClockRewritten = runtimeClockEligible && Boolean(config.runtimeClockEnabled);
@@ -1416,6 +1433,9 @@ export function createProxyServer(config, dependencies = {}) {
           registry: runtimeClockRegistry,
         });
       }
+      const mediaHistory = applyMediaHistoryBudget(original, config, pinnedBaseRoute, 'ingress');
+      const mediaHistoryRewritten = mediaHistory.changed;
+      original = mediaHistory.request;
       if (messagesPath === '/v1/messages') {
         const serverCapabilityInventory = inspectAnthropicServerCapabilities(original);
         if (serverCapabilityInventory.tool_search_count > 0 || serverCapabilityInventory.unsupported_count > 0) {
@@ -1783,123 +1803,6 @@ export function createProxyServer(config, dependencies = {}) {
         }
       }
 
-      const startupBannerRequest = original;
-      const startupBannerDeclaredToolCount = Array.isArray(startupBannerRequest?.tools)
-        ? startupBannerRequest.tools.length
-        : 0;
-      const startupBannerCanonicalInteractive = startupBannerDeclaredToolCount > 0;
-
-      const maybeShowStartupBanner = async (stream, { deliveryMode = 'canonical_interactive' } = {}) => {
-        const lastUserMessage = Array.isArray(startupBannerRequest?.messages) && startupBannerRequest.messages.length > 0
-          ? startupBannerRequest.messages[startupBannerRequest.messages.length - 1]
-          : null;
-        const skip = (reason) => {
-          log(config, 'info', 'startup_banner_skipped', {
-            requestId,
-            session_id: clientSessionId,
-            reason,
-            stream: startupBannerRequest?.stream === true,
-            agent_context: claudeAgentRequestContext?.context || 'unknown',
-            message_count: Array.isArray(startupBannerRequest?.messages) ? startupBannerRequest.messages.length : 0,
-            last_role: String(lastUserMessage?.role || ''),
-            tool_result_continuation: Boolean(toolResultContinuation),
-          });
-          return false;
-        };
-
-        // Disable only the first-connection version/status banner; leave model
-        // responses, progress/heartbeat transport, and status endpoints intact.
-        if (config.proxyStartupBannerEnabled === false) return skip('disabled_by_config');
-        if (!stream) return skip('no_progress_stream');
-        if (messagesPath !== '/v1/messages') return skip('not_messages_endpoint');
-        if (startupBannerRequest?.stream !== true) return skip('non_stream_request');
-        if (!clientSessionId) return skip('missing_session_id');
-        if (claudeAgentRequestContext?.context === 'subagent') return skip('subagent');
-        if (toolResultContinuation) return skip('tool_result_continuation');
-        if (lastUserMessage?.role !== 'user') return skip('not_visible_user_turn');
-        if (deliveryMode === 'canonical_interactive' && !startupBannerCanonicalInteractive) {
-          log(config, 'info', 'startup_banner_deferred', {
-            requestId,
-            session_id: clientSessionId,
-            reason: 'plain_request_waiting_for_visible_progress',
-            declared_tool_count: startupBannerDeclaredToolCount,
-          });
-          return false;
-        }
-
-        log(config, 'info', 'startup_banner_candidate', {
-          requestId,
-          session_id: clientSessionId,
-          message_count: startupBannerRequest.messages.length,
-          declared_tool_count: startupBannerDeclaredToolCount,
-          delivery_mode: deliveryMode,
-        });
-
-        if (!runtimeTelemetry.reserveBanner(clientSessionId, requestId)) {
-          return skip('already_shown_or_reserved');
-        }
-
-        const snapshot = runtimeTelemetry.snapshot();
-        const banner = formatStartupBanner({
-          version: VERSION,
-          snapshot,
-          features: {
-            compact: Boolean(config.contextCompact?.enabled),
-            lang: languageProcessorAvailable(),
-            vision: Boolean(config.vllmVisionUrl && config.vllmVisionModel),
-          },
-        });
-
-        try {
-          const shown = await stream.showStartupBanner(banner);
-          if (!shown) {
-            runtimeTelemetry.releaseBanner(clientSessionId, requestId);
-            return skip('stream_rejected_banner');
-          }
-
-          log(config, 'info', 'startup_banner_sent', {
-            requestId,
-            session_id: clientSessionId,
-            content_block_stopped: true,
-            next_content_index: Number.isInteger(stream.nextContentIndex) ? stream.nextContentIndex : null,
-            delivery_mode: deliveryMode,
-          });
-
-          if (!runtimeTelemetry.commitBanner(clientSessionId, requestId)) {
-            runtimeTelemetry.releaseBanner(clientSessionId, requestId);
-            log(config, 'warn', 'startup_banner_skipped', {
-              requestId,
-              session_id: clientSessionId,
-              reason: 'commit_failed',
-            });
-            return false;
-          }
-
-          log(config, 'info', 'startup_banner_committed', {
-            requestId,
-            session_id: clientSessionId,
-            sessions: snapshot.sessions,
-            active: snapshot.active,
-            waiting: snapshot.waiting,
-            compact_enabled: Boolean(config.contextCompact?.enabled),
-            lang_enabled: languageProcessorAvailable(),
-            vision_enabled: Boolean(config.vllmVisionUrl && config.vllmVisionModel),
-            delivery_mode: deliveryMode,
-          });
-          return true;
-        } catch (error) {
-          runtimeTelemetry.releaseBanner(clientSessionId, requestId);
-          log(config, 'warn', 'startup_banner_skipped', {
-            requestId,
-            session_id: clientSessionId,
-            reason: 'send_failed',
-            error_name: String(error?.name || ''),
-            error_message: String(error?.message || '').slice(0, 240),
-          });
-          return false;
-        }
-      };
-
       // v0.29.79: convert only for local backends, after the Compact early-return.
       // Validation uses current tools, and referenced deferred definitions are made
       // callable before prepareLocalToolSearchRequest filters the catalog.
@@ -1973,16 +1876,13 @@ export function createProxyServer(config, dependencies = {}) {
             drainTimeoutMs: config.sseDrainTimeoutMs,
             visibleAfterMs: config.progressVisibleAfterMs,
             visibleProgressEnabled: claudeAgentRequestContext?.context !== 'subagent',
-            onBeforeFirstVisible: !startupBannerCanonicalInteractive
-              ? () => maybeShowStartupBanner(progress, { deliveryMode: 'progress_fallback' })
-              : null,
             locale: config.responseLanguage,
             modelResponseTimezone: config.modelResponseTimezone,
             getReceivedBytes: getBaseResponseBytes,
             onWrite: observeProgressWrite,
           });
           await progress.open();
-          await maybeShowStartupBanner(progress);
+
           const directStartedAt = Date.now();
           modelRoundProgress.active = true;
           modelRoundProgress.round = 1;
@@ -2343,6 +2243,7 @@ export function createProxyServer(config, dependencies = {}) {
       if (!needsManagedWork) {
         const adapters = createMediaAdapters(mediaConfig, abortController.signal, () => {}, adapterDependencies);
         request.messages = await adaptMessages(request.messages, adapters);
+        request = applyMediaHistoryBudget(request, config, pinnedBaseRoute, 'post_media_transform').request;
         request = injectEvidenceContract(request);
         await preparedMedia?.cleanup(); preparedMedia = null;
         rawBody = null;
@@ -2362,16 +2263,13 @@ export function createProxyServer(config, dependencies = {}) {
             drainTimeoutMs: config.sseDrainTimeoutMs,
             visibleAfterMs: config.progressVisibleAfterMs,
             visibleProgressEnabled: claudeAgentRequestContext?.context !== 'subagent',
-            onBeforeFirstVisible: !startupBannerCanonicalInteractive
-              ? () => maybeShowStartupBanner(progress, { deliveryMode: 'progress_fallback' })
-              : null,
             locale: config.responseLanguage,
             modelResponseTimezone: config.modelResponseTimezone,
             getReceivedBytes: getBaseResponseBytes,
             onWrite: observeProgressWrite,
           });
           await progress.open();
-          await maybeShowStartupBanner(progress);
+
           const cachedStartedAt = Date.now();
           Object.assign(modelRoundProgress, {
             active: true, round: 1, lane: 'cached_transform', startedAt: cachedStartedAt,
@@ -2437,9 +2335,6 @@ export function createProxyServer(config, dependencies = {}) {
           drainTimeoutMs: config.sseDrainTimeoutMs,
           visibleAfterMs: config.progressVisibleAfterMs,
           visibleProgressEnabled: claudeAgentRequestContext?.context !== 'subagent',
-          onBeforeFirstVisible: !startupBannerCanonicalInteractive
-            ? () => maybeShowStartupBanner(progress, { deliveryMode: 'progress_fallback' })
-            : null,
           locale: config.responseLanguage,
           modelResponseTimezone: config.modelResponseTimezone,
           getReceivedBytes: getBaseResponseBytes,
@@ -2485,7 +2380,7 @@ export function createProxyServer(config, dependencies = {}) {
           },
         });
         await progress.open();
-        await maybeShowStartupBanner(progress);
+
         progress.startSemanticHeartbeat(() => {
           if (progressTiming.mode === 'model') {
             return statusText(
@@ -2533,6 +2428,7 @@ export function createProxyServer(config, dependencies = {}) {
         if (hasVisibleActiveMedia && !allMediaCached && !nativeVisionRawOnly) await onProgress('正在處理新的文件與圖片內容…', { phase: 'media_cache_miss' });
         const adapters = createMediaAdapters(mediaConfig, abortController.signal, onProgress, adapterDependencies);
         request.messages = await adaptMessages(request.messages, adapters);
+        request = applyMediaHistoryBudget(request, config, pinnedBaseRoute, 'post_media_transform').request;
         if (mediaConfig.nativePdfPassthrough && Buffer.byteLength(JSON.stringify(request)) > config.limits.maxRequestBytes) {
           throw new HttpError(413, 'Rendered PDF/image request exceeds the request byte limit. Read fewer pages.', { code: 'pdf_native_request_limit' });
         }

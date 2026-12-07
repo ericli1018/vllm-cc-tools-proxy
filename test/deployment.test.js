@@ -774,37 +774,32 @@ test('V0.29.40 buffers visible progress for 30 seconds and flushes the startup c
   assert.ok(changeLogEntries.includes('V0.29.40-實作與驗證報告.md'));
 });
 
-test('V0.29.41 startup card reserves eligible main turns and commits only after the card block is sent', async () => {
+test('V0.29.83 no server startup card is generated, reserved or committed', async () => {
   const serverSource = await fs.readFile(new URL('../src/services/proxy-server.js', import.meta.url), 'utf8');
-  assert.match(serverSource, /reserveBanner\(clientSessionId, requestId\)/);
-  assert.match(serverSource, /commitBanner\(clientSessionId, requestId\)/);
-  assert.match(serverSource, /releaseBanner\(clientSessionId, requestId\)/);
-  assert.match(serverSource, /startup_banner_candidate/);
-  assert.match(serverSource, /startup_banner_skipped/);
-  assert.match(serverSource, /startup_banner_sent/);
-  assert.match(serverSource, /startup_banner_committed/);
-  assert.doesNotMatch(serverSource, /claimBanner\(clientSessionId\)/);
-  assert.match(serverSource, /lastUserMessage/);
+  assert.doesNotMatch(serverSource, /reserveBanner\(clientSessionId|commitBanner\(clientSessionId|releaseBanner\(clientSessionId/);
+  assert.doesNotMatch(serverSource, /startup_banner_candidate|startup_banner_skipped|startup_banner_sent|startup_banner_committed/);
+  assert.doesNotMatch(serverSource, /formatStartupBanner|maybeShowStartupBanner|showStartupBanner/);
   assert.match(serverSource, /toolResultContinuation/);
+  assert.match(serverSource, /formatRuntimeStatusLine/);
   const readme = await fs.readFile(new URL('../README.md', import.meta.url), 'utf8');
   const changeLogEntries = await fs.readdir(new URL('../change_log/', import.meta.url));
-  assert.match(readme, /V0\.29\.41 Reliable Startup Card Delivery/);
-  assert.ok(changeLogEntries.includes('V0.29.41-更新說明.md'));
+  assert.match(readme, /V0\.29\.83 First-Connection Banner Removed/);
+  assert.ok(changeLogEntries.includes('V0.29.41-更新說明.md'), 'historical release notes remain');
   assert.ok(changeLogEntries.includes('V0.29.41-實作與驗證報告.md'));
 });
 
 
-test('V0.29.42 startup card prioritizes canonical tool-bearing Main requests and falls back at first visible progress', async () => {
+test('V0.29.83 removed first-visible banner hooks while retaining progress scheduling', async () => {
   const serverSource = await fs.readFile(new URL('../src/services/proxy-server.js', import.meta.url), 'utf8');
   const progressSource = await fs.readFile(new URL('../src/proxy/progress.js', import.meta.url), 'utf8');
   const readme = await fs.readFile(new URL('../README.md', import.meta.url), 'utf8');
   const changeLogEntries = await fs.readdir(new URL('../change_log/', import.meta.url));
-  assert.match(serverSource, /startupBannerCanonicalInteractive/);
-  assert.match(serverSource, /plain_request_waiting_for_visible_progress/);
-  assert.match(serverSource, /deliveryMode: 'progress_fallback'/);
-  assert.match(progressSource, /onBeforeFirstVisible/);
+  assert.doesNotMatch(serverSource, /startupBannerCanonicalInteractive|plain_request_waiting_for_visible_progress/);
+  assert.doesNotMatch(serverSource, /deliveryMode: 'progress_fallback'|onBeforeFirstVisible:/);
+  assert.match(progressSource, /pendingUpdates/);
+  assert.match(progressSource, /onBeforeFirstVisible/); // low-level compatibility API remains available
   assert.match(progressSource, /#runBeforeFirstVisible/);
-  assert.match(readme, /V0\.29\.42 Canonical Startup Card Ownership/);
+  assert.match(readme, /V0\.29\.42 Canonical Startup Card Ownership/); // archival documentation
   assert.ok(changeLogEntries.includes('V0.29.42-更新說明.md'));
   assert.ok(changeLogEntries.includes('V0.29.42-實作與驗證報告.md'));
 });

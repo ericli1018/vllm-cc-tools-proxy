@@ -39,11 +39,14 @@ function answer(res, protocol, body, text, plan = false) {
     event('content_block_delta', { index: 0, delta: { type: 'text_delta', text } }) + event('content_block_stop', { index: 0 }) +
     event('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 7 } }) + event('message_stop'));
 }
-async function setup(t, { protocol = 'anthropic', baseProtocol = 'openai', routes = {}, directed = true, rejectImage = 0, rejectBaseImage = 0, routingEnabled = true, extraConfig = {}, externalCompact = false } = {}) {
+async function setup(t, { protocol = 'anthropic', baseProtocol = 'openai', routes = {}, directed = true, rejectImage = 0, rejectBaseImage = 0, routingEnabled = true, extraConfig = {}, externalCompact = false, rejectOverImageLimit = null } = {}) {
   const seen = { base: [], route: [], vision: [], externalPdf: [], logs: [] };
   const make = (kind, protocol) => serve(t, async (req, res) => {
     const body = await read(req); seen[kind].push({ body, path: req.url, headers: req.headers });
     await delay(kind === 'route' ? 6 : 2);
+    if (rejectOverImageLimit !== null && countWireImages(body.messages) > rejectOverImageLimit) {
+      return json(res, { error: { type: 'invalid_request_error', message: `At most ${rejectOverImageLimit} image(s) may be provided in one prompt. (parameter=image)` } }, 400);
+    }
     if (req.url.endsWith('/count_tokens')) return json(res, { input_tokens: 23 });
     if (req.url.endsWith('/tokenize')) return json(res, { count: 23, tokens: [] });
     if (((kind === 'route' && rejectImage) || (kind === 'base' && rejectBaseImage)) && hasImages(body)) {
@@ -390,3 +393,61 @@ for (const protocol of ['anthropic', 'openai']) {
     assert.ok(!seen.logs.some(e => e.event === 'native_vision_fallback_selected'));
   });
 }
+
+// V0.29.84: the actual selected model receives no more than its configured image budget.
+function countWireImages(value) {
+  if (!value || typeof value !== 'object') return 0;
+  if (Array.isArray(value)) return value.reduce((n,x)=>n+countWireImages(x),0);
+  if (['image','image_url'].includes(value.type)) return 1;
+  return Array.isArray(value.content) ? countWireImages(value.content) : 0;
+}
+for (const protocol of ['anthropic','openai']) for (const stream of [false,true]) {
+  test(`V0.29.84 ${protocol} route stream=${stream} bounds all pathless history and token-count requests`, async t => {
+    const {seen,post} = await setup(t,{protocol,rejectOverImageLimit:3,routes:{alias:{media_history_max_total_images:3}},extraConfig:{mediaHistoryNormalizationEnabled:true,mediaHistoryMaxTotalImages:8,runtimeClockEnabled:false}});
+    const messages=Array.from({length:10},(_,i)=>({role:'user',content:[{type:'text',text:`image ${i}`},image()]}));
+    const result=await post({messages,stream});const wire=await result.text();assert.equal(result.status,200,wire);assert.match(wire,/ROUTE_OK/);
+    const count=await post({messages,stream:false},'/v1/messages/count_tokens');const countWire=await count.text();assert.equal(count.status,200,countWire);
+    assert.equal(seen.base.length,0);assert.equal(seen.vision.length,0);
+    const inference=seen.route.find(x=>x.path.endsWith(protocol==='openai'?'/chat/completions':'/messages'));
+    const counted=seen.route.find(x=>x.path.endsWith(protocol==='openai'?'/tokenize':'/count_tokens'));
+    assert.ok(inference&&counted);assert.equal(countWireImages(inference.body.messages),3);assert.equal(countWireImages(counted.body.messages),3);
+    assert.deepEqual(inference.body.messages,counted.body.messages);
+    assert.equal((JSON.stringify(inference.body).match(/original_image_unavailable/g)||[]).length,7);
+    assert.ok(seen.logs.some(x=>x.event==='media_history_normalized'&&x.released_unavailable_images===7&&x.max_total_images===3));
+  });
+}
+for (const protocol of ['anthropic','openai']) {
+  test(`V0.29.84 ${protocol} post-render PDF images are included in the final budget`, async t => {
+    const {seen,post} = await setup(t,{protocol,rejectOverImageLimit:1,routes:{alias:{media_history_max_total_images:1}},extraConfig:{mediaHistoryNormalizationEnabled:true,mediaHistoryMaxTotalImages:8,runtimeClockEnabled:false}});
+    const messages=[{role:'user',content:[image(),document()]}];
+    const res=await post({messages});const wire=await res.text();assert.equal(res.status,200,wire);assert.match(wire,/ROUTE_OK/);
+    assert.ok(seen.route.length>0);for(const x of seen.route)assert.ok(countWireImages(x.body.messages)<=1);
+    const call=seen.route.at(-1);assert.equal(countWireImages(call.body.messages),1);assert.match(JSON.stringify(call.body),/Image released:/);assert.match(JSON.stringify(call.body),/PDF source/);
+    assert.ok(seen.logs.some(x=>x.event==='media_history_outbound_normalized'&&x.retained_total_images===1));
+  });
+}
+test('V0.29.84 stable runtime metadata is restored even after the original user image is released', async t=>{
+  const {seen,post}=await setup(t,{routes:{alias:{media_history_max_total_images:1}},extraConfig:{mediaHistoryNormalizationEnabled:true,mediaHistoryMaxTotalImages:8,runtimeClockEnabled:true}});
+  // setup does not supply a Claude session header; use the normal metadata.user_id session carrier.
+  const metadata={user_id:JSON.stringify({session_id:'runtime-image-budget-84'})};
+  const old={role:'user',content:[{type:'text',text:'old user image'},image()]};
+  const a=await post({metadata,messages:[old]});assert.equal(a.status,200,await a.text());
+  const timestamp=seen.route.at(-1).body.messages[0].content.find(x=>x.text?.startsWith('[VCC_CONTEXT_META_V1 '))?.text;assert.ok(timestamp);
+  const b=await post({metadata,messages:[old,{role:'assistant',content:[{type:'text',text:'OK'}]},{role:'user',content:[{type:'text',text:'new user image'},image()]}]});assert.equal(b.status,200,await b.text());
+  const first=seen.route.at(-1).body.messages[0].content;assert.ok(first.some(x=>x.text===timestamp));assert.ok(first.some(x=>x.text?.includes('original_image_unavailable')));
+});
+
+for (const protocol of ['anthropic','openai']) test(`V0.29.84 global total limit applies to ${protocol} Base fallback`,async t=>{
+  const {seen,post}=await setup(t,{baseProtocol:protocol,rejectOverImageLimit:8,extraConfig:{mediaHistoryNormalizationEnabled:true,mediaHistoryMaxTotalImages:8,runtimeClockEnabled:false}});
+  const messages=Array.from({length:12},(_,i)=>({role:'user',content:[{type:'text',text:`old ${i}`},image()]}));
+  const response=await post({model:'not-a-route',messages});const wire=await response.text();assert.equal(response.status,200,wire);assert.match(wire,/BASE_OK/);
+  assert.equal(seen.route.length,0);assert.equal(countWireImages(seen.base.at(-1).body.messages),8);
+  assert.equal((JSON.stringify(seen.base.at(-1).body).match(/original_image_unavailable/g)||[]).length,4);
+});
+test('V0.29.84 disabling normalization leaves image history unmodified even above the configured ceiling',async t=>{
+  const {seen,post}=await setup(t,{routes:{alias:{media_history_max_total_images:2}},extraConfig:{mediaHistoryNormalizationEnabled:false,runtimeClockEnabled:false}});
+  const messages=Array.from({length:9},()=>({role:'user',content:[image()]}));
+  const response=await post({messages});assert.equal(response.status,200,await response.text());
+  assert.equal(countWireImages(seen.route.at(-1).body.messages),9);
+  assert.ok(!seen.logs.some(x=>String(x.event).startsWith('media_history_')));
+});

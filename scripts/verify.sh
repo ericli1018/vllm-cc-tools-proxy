@@ -112,8 +112,8 @@ const source = fs.readFileSync('src/proxy/progress.js', 'utf8');
 const runtime = source.slice(source.indexOf('export class ProgressStream'));
 if (runtime.includes('VLLMCCP:v1:') || runtime.includes('INVISIBLE_SEPARATOR')) process.exit(1);
 NODE
-test "$(node -p "require('./package.json').version")" = '0.29.83'
-test "$(node --input-type=module -e "import('./src/version.js').then((m) => process.stdout.write(m.VERSION))")" = '0.29.83'
+test "$(node -p "require('./package.json').version")" = '0.29.84'
+test "$(node --input-type=module -e "import('./src/version.js').then((m) => process.stdout.write(m.VERSION))")" = '0.29.84'
 
 
 test -f src/i18n/response-language.js
@@ -542,7 +542,7 @@ grep -Fq 'final_language_repair_echo_detected' src/proxy/final-language-gate.js
 grep -Fq 'final_language_repair_retry' src/proxy/final-language-gate.js
 grep -Fq '<TRANSLATE_SOURCE>' src/services/final-language-repair.js
 grep -Fq 'completedModelOutputBytes' src/services/proxy-server.js
-test "$(node -p "require('./package-lock.json').version")" = '0.29.83'
+test "$(node -p "require('./package-lock.json').version")" = '0.29.84'
 
 # V0.2.28.17 semantic model output telemetry
  test -f change_log/V0.2.28.17-更新說明.md
@@ -1162,27 +1162,27 @@ test -f change_log/V0.29.41-實作與驗證報告.md
 grep -Fq 'V0.29.41 Reliable Startup Card Delivery' README.md
 grep -Fq 'startup_banner_block_stop' src/proxy/progress.js
 grep -Fq 'nextContentIndex' src/proxy/progress.js
-grep -Fq 'reserveBanner(clientSessionId, requestId)' src/services/proxy-server.js
-grep -Fq 'commitBanner(clientSessionId, requestId)' src/services/proxy-server.js
-grep -Fq 'startup_banner_skipped' src/services/proxy-server.js
+! grep -Fq 'reserveBanner(clientSessionId, requestId)' src/services/proxy-server.js
+! grep -Fq 'commitBanner(clientSessionId, requestId)' src/services/proxy-server.js
+! grep -Fq 'startup_banner_skipped' src/services/proxy-server.js
 node --test test/progress.test.js --test-name-pattern='V0.29.41 startup banner closes'
 node --test test/runtime-telemetry.test.js --test-name-pattern='V0.29.41 startup banner reservation'
 node --test test/anthropic-sse.test.js --test-name-pattern='V0.29.41 final model content'
-node --test test/deployment.test.js --test-name-pattern='V0.29.41 startup card reserves'
+node --test test/deployment.test.js --test-name-pattern='V0.29.83 no server startup card'
 
 
 # V0.29.42 canonical startup-card ownership + visible-progress fallback contract
 test -f change_log/V0.29.42-更新說明.md
 test -f change_log/V0.29.42-實作與驗證報告.md
 grep -Fq 'V0.29.42 Canonical Startup Card Ownership' README.md
-grep -Fq 'startupBannerCanonicalInteractive' src/services/proxy-server.js
-grep -Fq 'plain_request_waiting_for_visible_progress' src/services/proxy-server.js
-grep -Fq "deliveryMode: 'progress_fallback'" src/services/proxy-server.js
+! grep -Fq 'startupBannerCanonicalInteractive' src/services/proxy-server.js
+! grep -Fq 'plain_request_waiting_for_visible_progress' src/services/proxy-server.js
+! grep -Fq "deliveryMode: 'progress_fallback'" src/services/proxy-server.js
 grep -Fq 'onBeforeFirstVisible' src/proxy/progress.js
 grep -Fq '#runBeforeFirstVisible' src/proxy/progress.js
 node --test test/progress.test.js --test-name-pattern='V0.29.42 first-visible hook'
-node --test test/proxy-server.test.js --test-name-pattern='V0.29.42 plain auxiliary request'
-node --test test/deployment.test.js --test-name-pattern='V0.29.42 startup card prioritizes'
+node --test test/proxy-server.test.js --test-name-pattern='V0.29.83 auxiliary and tool-bearing'
+node --test test/deployment.test.js --test-name-pattern='V0.29.83 removed first-visible banner hooks'
 
 
 # V0.29.43 Base-bound runtime clock contract
@@ -1467,10 +1467,17 @@ grep -Fq 'RuntimeClockRegistry' src/services/proxy-server.js
 node --test --test-name-pattern='V0.29.82' test/v02982-runtime-context.test.js test/v02982-runtime-context-http.test.js test/proxy-server.test.js
 
 
-# V0.29.83: a dedicated switch controls only the one-time Claude Code banner.
-test -f docs/STARTUP_BANNER_ENV_v0.29.83.md
-test -f change_log/V0.29.83-首次版本宣告_ENV_實作與驗證.md
-grep -q '^PROXY_STARTUP_BANNER_ENABLED=true$' .env.example
-grep -Fq 'PROXY_STARTUP_BANNER_ENABLED: ${PROXY_STARTUP_BANNER_ENABLED:-true}' compose.yaml
-grep -Fq "config.proxyStartupBannerEnabled === false" src/services/proxy-server.js
-node --test test/v02983-startup-banner-env.test.js
+# V0.29.83: remove the server-owned first-connection banner only.
+test -f docs/NO_STARTUP_BANNER_v0.29.83.md
+test -f change_log/V0.29.83-首次連線版本宣告移除_實作與驗證.md
+! grep -Fq 'formatStartupBanner' src/services/proxy-server.js
+! grep -Fq 'maybeShowStartupBanner' src/services/proxy-server.js
+! grep -Fq 'onBeforeFirstVisible:' src/services/proxy-server.js
+grep -Fq 'formatRuntimeStatusLine' src/services/proxy-server.js
+node --test --test-name-pattern='V0.29.83' test/v02983-no-startup-banner.test.js test/proxy-server.test.js test/deployment.test.js
+
+# V0.29.84: total image budget (including non-rereadable images and rendered PDFs).
+grep -q '^MEDIA_HISTORY_MAX_TOTAL_IMAGES=8$' .env.example
+test -f docs/MEDIA_HISTORY_TOTAL_BUDGET_v0.29.84.md
+test -f change_log/V0.29.84-圖片總量與歷史標記_實作與驗證.md
+node --test --test-name-pattern='V0.29.84' test/v02984-image-budget.test.js test/v02969-route-http.test.js

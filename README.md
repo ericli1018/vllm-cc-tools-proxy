@@ -1,21 +1,37 @@
 # VLLM-CC-TOOLS-PROXY
 
-## V0.29.83 Optional First-Connection Version Banner
+## V0.29.84 Total Image Budget and Historical Image Markers
 
-The **one-time Claude Code session startup banner** (`CC TOOL PROXY / VERSION / UPTIME / SESSIONS / COMPACT / LANG / VISION`) can now be disabled without changing model responses or progress events. It is **enabled by default** for backward compatibility.
+This release fixes the Claude Code `/v1/messages` overflow case in which the existing latest-four PATH-backed window still lets unrelated MCP results, pasted images or locally rendered PDF pages push the actual request above the backend's image limit.
 
 ```yaml
 environment:
-  PROXY_STARTUP_BANNER_ENABLED: "false"
+  MEDIA_HISTORY_NORMALIZATION_ENABLED: "true"
+  MEDIA_HISTORY_MAX_PATH_IMAGES: "4"
+  MEDIA_HISTORY_MAX_TOTAL_IMAGES: "8"
 ```
 
-- `true` (default): unchanged once-per-session startup banner, including canonical tool-bearing and delayed progress-fallback paths.
-- `false`: never sends the proxy-owned startup banner or reserves its session slot. Streaming model output, SSE keepalive `ping`, ordinary `Processing · ...` progress, managed tools, recovery, and all routing continue normally.
-- `/health`, `/healthz` and the read-only `/cc-tool-proxy/status/<session-id>` continue exposing version and telemetry. This switch **does not disable** the separately configured Claude Code native `statusLine` integration or terminal logs.
-- The banner is a client-facing SSE decoration and is not forwarded in the model prompt. Disabling it does not by itself change vLLM Prefix Cache keys or improve `cached_tokens`.
-- Values must be `true` or `false`. No new dependencies or runtime storage.
+The total limit is **all physical image blocks**, not just re-readable PATH images. Set `MEDIA_HISTORY_MAX_TOTAL_IMAGES: "4"` for a strict four-image budget. The existing normalization feature remains opt-in (default `false`). Its new total ceiling defaults to eight and is configurable per route with the integer `media_history_max_total_images` (0–256; zero means no physical images). The global ceiling applies to Base fallback. These are configured ceilings, not automatic discovery of the backend's capability.
 
-See [configuration and verification](docs/STARTUP_BANNER_ENV_v0.29.83.md) and [release report](change_log/V0.29.83-首次版本宣告_ENV_實作與驗證.md).
+- Ingress selects newest image occurrences subject to the total budget and the PATH-backed sublimit. Older trusted PATH images use the existing stable `[Image released: media_id=m_...; path=...]` marker. Older images without a trustworthy recovery path become `[Image released: media_id=m_...; source=user_upload; original_image_unavailable]` (or `source=tool_result`) when required by the total ceiling. **This supersedes the former unconditional protection of PATH-less images.**
+- Marker IDs derive deterministically from validated base64 image bytes or the URL/file-ID reference (not remote content). They do not imply that the Proxy stores or can recover that image. Existing captions, text, previous analysis and tool-result IDs are kept; a marker is not visual evidence. No new Vision calls, persistent storage, metadata file or volume are introduced.
+- Known ComfyUI `mcp__comfyui__get_image` results get a re-readable path only when one successful later result with exactly one image confirms the absolute `save_dir` and plain `filename` of the preceding `action=get` tool call. Ambiguous or unconfirmed results use unavailable markers under total pressure. Other paths are not inferred from arbitrary tool output text.
+- Apply the selected route's total ceiling again after local media transformation and at the Base request boundary, including generated PDF page images, Anthropic/OpenAI backend routes, Messages token counts and managed/recovery requests. A generated page's existing page text stays intact. Old unsupported/malformed sources that would need removal still fail validation rather than be disguised as valid historical images. Other backend capability/resource limits still apply.
+- Restore interaction clock metadata using the original client history **before** normalizing its image window, so releasing an old user image does not lose that turn's stable runtime timestamp.
+- Scope: Claude Code Messages ingress and its downstream Base routes. Direct client `/v1/chat/completions` and `/tokenize` forwarding are not changed. Dedicated Vision/Compact transports retain their existing independent policies. If normalization is disabled, no new image ceiling is imposed.
+
+See [policy and verification](docs/MEDIA_HISTORY_TOTAL_BUDGET_v0.29.84.md) and [release notes](change_log/V0.29.84-圖片總量與歷史標記_實作與驗證.md). Real vLLM/Claude Code performance and backend limits still need deployment-side validation.
+
+## V0.29.83 First-Connection Banner Removed
+
+The Proxy no longer injects its one-time `CC TOOL PROXY` ASCII/version/status card into **Claude Code's client-facing SSE stream**, whether the first request is a plain message, a tool-bearing main request or a managed Tool Search request. No extra `content_block_*` messages are generated for that card, and no card-delivery retries or session-banner reservations occur.
+
+- Normal 30-second buffered model progress, inline timeline, SSE `ping`, tool handoff and the real model answer remain unchanged.
+- `/health`, `/cc-tool-proxy/status/:sessionId`, startup console logs and the optional external status-line client still expose the accurate Proxy version for diagnostics. They are **not** the deleted first-connection banner.
+- The legacy `ProgressStream.showStartupBanner()` utility and RuntimeTelemetry banner bookkeeping remain in source for API/test compatibility, but the HTTP server **never calls them**. Historical documentation for v0.29.41/42 describes earlier releases and is superseded by this version.
+- No new ENV, dependency, backend change, model-context injection or changes to vLLM Prefix Cache behavior. This is strictly a **client-visible presentation change**; it does not alter Runtime Context, Tool Search, media normalization or routed model aliases.
+
+See [behavior and boundaries](docs/NO_STARTUP_BANNER_v0.29.83.md) and [verification report](change_log/V0.29.83-首次連線版本宣告移除_實作與驗證.md).
 
 ## V0.29.82 Cache-Stable Runtime Context
 
@@ -46,7 +62,7 @@ environment:
 
 - Scans direct user images and images nested in `tool_result.content`. Only images with trusted structured provenance from Claude Code `Read` or recognized Screenshot tools are releasable. Arbitrary result text such as `Saved to:` and basename-only screenshot filenames are not trusted.
 - Keeps the latest N PATH-backed image **occurrences** as physical image blocks. Older PATH-backed image blocks are replaced in place with `[Image released: media_id=<stable-id>; path=<original-path>]`. Tool-result IDs, text, message order and error flags are preserved.
-- PATH-less user uploads, unknown tools, ambiguous duplicate tool IDs, invalid PDF page provenance and non-base64 image sources are never auto-released. `MEDIA_HISTORY_MAX_PATH_IMAGES=0` releases all safely re-readable PATH-backed images while retaining pathless images.
+- Historical v0.29.81 PATH-only policy protected PATH-less uploads. **Superseded in v0.29.84:** the total ceiling can release such images as explicit unavailable markers; `MEDIA_HISTORY_MAX_PATH_IMAGES=0` alone still releases only the re-readable subset unless the total ceiling also requires releases.
 - `media_id` is a deterministic internal SHA-256-derived identifier over normalized path, PDF page scope, media type and image bytes. It is not persisted and is not forwarded as a vLLM multimodal UUID. Same input yields byte-identical markers; replacing file contents changes the ID.
 - Normalization occurs before diagnostic traces, Compact classification, media inventory, temp-file preparation, Vision routing, Count Tokens and inference. `/v1/messages` and `/v1/messages/count_tokens` therefore use the same normalized history, and released bytes cannot reappear during Managed recovery or completion probes.
 - Native or dedicated processing for the remaining images is unchanged. Existing `MEDIA_CACHE_*`, PDF processing and request-scoped temp handling are separate pre-existing subsystems; this feature adds no persistence and released images never enter them.

@@ -23,6 +23,7 @@ export function mediaReferenceHash(value) {
 function trustedToolKind(name) {
   const value = String(name || '').trim().toLowerCase();
   if (value === 'read') return 'read';
+  if (value === 'mcp__comfyui__get_image') return 'comfyui';
   if (/^(?:screenshot|take_screenshot|capture_screenshot|browser_take_screenshot|get_screenshot)$/.test(value)) return 'screenshot';
   if (/(?:^|__)(?:browser_)?(?:take_|capture_|get_)?screenshot$/.test(value)) return 'screenshot';
   return '';
@@ -55,6 +56,8 @@ export function normalizeOriginalMediaPath(value, { kind = 'read' } = {}) {
 }
 
 function pathFromInput(input, kind) {
+  // ComfyUI filenames alone refer to its server, not to a readable client file.
+  if (kind === 'comfyui') return '';
   const keys = kind === 'screenshot' ? PATH_KEYS_SCREENSHOT : PATH_KEYS_READ;
   for (const key of keys) {
     const candidate = normalizeOriginalMediaPath(input?.[key], { kind });
@@ -69,6 +72,49 @@ function pageScopeFromInput(input, originalPath) {
     return { value: parsePdfPageScope(input.pages), error: null };
   } catch (error) {
     return { value: null, error: { code: error?.code || 'invalid_pdf_page_scope', message: String(error?.message || 'Invalid PDF page scope.') } };
+  }
+}
+
+// A known ComfyUI get_image action must have an explicit local save directory,
+// a plain filename, and exactly one later successful result confirming that
+// exact path. No arbitrary result text, remote URI, or MCP tool can authorize Read.
+function confirmComfySavedPaths(messages, contexts) {
+  const calls = new Map();
+  const results = new Map();
+  for (let index = 0; index < (messages || []).length; index += 1) {
+    const message = messages[index];
+    if (!Array.isArray(message?.content)) continue;
+    for (const block of message.content) {
+      if (message.role === 'assistant' && block?.type === 'tool_use' && contexts.get(block.id)?.kind === 'comfyui') {
+        calls.set(block.id, { index, input: block.input });
+      }
+      if (message.role === 'user' && block?.type === 'tool_result' && contexts.get(block.tool_use_id)?.kind === 'comfyui') {
+        const entries = results.get(block.tool_use_id) || [];
+        entries.push({ index, block });
+        results.set(block.tool_use_id, entries);
+      }
+    }
+  }
+  for (const [id, call] of calls) {
+    const context = contexts.get(id);
+    const found = results.get(id) || [];
+    if (context.ambiguous || found.length !== 1 || found[0].index <= call.index) continue;
+    const { input } = call;
+    if (input?.action !== 'get' || typeof input.filename !== 'string' || typeof input.save_dir !== 'string') continue;
+    if (!input.filename || input.filename === '.' || input.filename === '..' || /[\\/:]/.test(input.filename)) continue;
+    const directory = normalizeOriginalMediaPath(input.save_dir, { kind: 'read' });
+    if (!directory || !(/^(?:\/|[A-Za-z]:\/)/.test(directory))) continue;
+    const expected = normalizeOriginalMediaPath(`${directory.replace(/\/$/, '')}/${input.filename}`, { kind: 'read' });
+    if (!expected) continue;
+    const result = found[0].block;
+    if (result.is_error === true || !Array.isArray(result.content)) continue;
+    const images = result.content.filter(block => block?.type === 'image');
+    if (images.length !== 1 || images[0].source?.type !== 'base64') continue;
+    const saved = result.content.filter(block => block?.type === 'text' && typeof block.text === 'string')
+      .flatMap(block => block.text.split(/\r?\n/)).map(line => /^Saved to:\s*(.+)$/.exec(line.trim()))
+      .filter(Boolean).map(match => normalizeOriginalMediaPath(match[1], { kind: 'read' }));
+    if (saved.length !== 1 || saved[0] !== expected) continue;
+    contexts.set(id, { ...context, originalPath: expected, filename: safeMediaBasename(expected), readSourceRef: mediaReferenceHash(expected) });
   }
 }
 
@@ -115,6 +161,7 @@ export function collectToolMediaContexts(messages) {
     }
   };
   walk(messages);
+  confirmComfySavedPaths(messages, contexts);
   return contexts;
 }
 
@@ -129,10 +176,9 @@ export function mediaSourceReference(source) {
 }
 
 function isImageBlock(value) {
-  return value?.type === 'image'
-    && typeof value?.source?.type === 'string'
-    && typeof value?.source?.media_type === 'string'
-    && value.source.media_type.startsWith('image/');
+  // URL and file-ID image sources need not carry media_type. Count every
+  // physical image block; validate any source before replacing it.
+  return value?.type === 'image';
 }
 
 function pathKey(value) {
@@ -169,7 +215,7 @@ export function collectMediaProvenance(messages) {
           pageScopeError: context?.pageScopeError || null,
           sourceType,
           mediaType: String(block.source?.media_type || ''),
-          releasable: Boolean(originalPath && !context?.pageScopeError && sourceType === 'base64' && typeof block.source?.data === 'string'),
+          releasable: Boolean(originalPath && !context?.pageScopeError && sourceType === 'base64' && typeof block.source?.data === 'string' && typeof block.source?.media_type === 'string' && block.source.media_type.startsWith('image/')),
         });
       }
       if (Array.isArray(block.content)) {

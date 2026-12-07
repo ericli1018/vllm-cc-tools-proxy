@@ -30,7 +30,7 @@ test('proxy health endpoint reports diagnostic release, admission and cache stat
   const response = await fetch(`${url}/health`);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    status: 'ok', service: 'proxy', version: '0.29.83', revision: 'test',
+    status: 'ok', service: 'proxy', version: '0.29.84', revision: 'test',
     vision: { active: 0, limit: 1 },
     web_fetch_processor: { active: 0, limit: 3, queued: 0 },
     cache: {
@@ -3142,7 +3142,7 @@ test('V0.2.28.10 external compact failure falls back to original Base compact ro
   assert.ok(logs.some((entry) => entry.event === 'context_compact_backend_fallback' && entry.reason === 'http_503'));
 });
 
-test('V0.2.28.12 shows one runtime startup banner per Claude Code session without sending it upstream', async (t) => {
+test('V0.29.83 does not emit an initial startup/version banner to Claude Code', async (t) => {
   const upstreamBodies = [];
   const upstream = http.createServer(async (req, res) => {
     const payload = JSON.parse((await read(req)).toString());
@@ -3189,22 +3189,17 @@ test('V0.2.28.12 shows one runtime startup banner per Claude Code session withou
 
   const first = await send();
   const second = await send();
-  assert.match(first, /CC TOOL PROXY/);
-  assert.match(first, /VERSION\s+0\.29\.83/);
-  assert.match(first, /SESSIONS\s+1/);
-  assert.match(first, /ACTIVE\s+1/);
-  assert.match(first, /WAIT\s+0/);
-  assert.match(first, /COMPACT\s+● ON/);
-  assert.match(first, /LANG\s+● ON/);
-  assert.match(first, /VISION\s+● ON/);
-  assert.doesNotMatch(second, /CC TOOL PROXY/);
+  assert.doesNotMatch(first, /CC TOOL PROXY|VERSION\s+|SESSIONS\s+|UPTIME\s+|╭─◆/);
+  assert.doesNotMatch(second, /CC TOOL PROXY|VERSION\s+|╭─◆/);
+  assert.match(first, /完成。/, 'normal model output must still arrive');
+  assert.match(second, /完成。/, 'subsequent replies still arrive');
   assert.equal(upstreamBodies.length, 2);
   assert.doesNotMatch(JSON.stringify(upstreamBodies), /CC TOOL PROXY/);
 });
 
 
 
-test('V0.29.42 plain auxiliary request cannot consume startup card before canonical tool-bearing main request', async (t) => {
+test('V0.29.83 auxiliary and tool-bearing main requests never emit a startup/version banner', async (t) => {
   const upstreamBodies = [];
   const upstream = http.createServer(async (req, res) => {
     upstreamBodies.push(JSON.parse((await read(req)).toString()));
@@ -3265,13 +3260,13 @@ test('V0.29.42 plain auxiliary request cannot consume startup card before canoni
     input_schema: { type: 'object', properties: { command: { type: 'string' } } },
   }]);
 
-  assert.doesNotMatch(auxiliary, /CC TOOL PROXY/);
-  assert.match(canonical, /CC TOOL PROXY/);
-  assert.doesNotMatch(repeatedCanonical, /CC TOOL PROXY/);
+  for (const payload of [auxiliary, canonical, repeatedCanonical]) {
+    assert.doesNotMatch(payload, /CC TOOL PROXY|VERSION\s+|╭─◆/);
+    assert.match(payload, /完成。/);
+  }
   assert.equal(upstreamBodies.length, 3);
   assert.doesNotMatch(JSON.stringify(upstreamBodies), /CC TOOL PROXY/);
-  assert.ok(logs.some((entry) => entry.event === 'startup_banner_deferred' && entry.reason === 'plain_request_waiting_for_visible_progress'));
-  assert.ok(logs.some((entry) => entry.event === 'startup_banner_committed' && entry.delivery_mode === 'canonical_interactive'));
+  assert.equal(logs.filter((entry) => String(entry.event).startsWith('startup_banner_')).length, 0);
 });
 
 test('V0.2.28.17 read-only session status endpoint returns semantic telemetry without contacting Base vLLM', async (t) => {
@@ -3292,10 +3287,10 @@ test('V0.2.28.17 read-only session status endpoint returns semantic telemetry wi
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const payload = await response.json();
   assert.equal(payload.service, 'cc-tool-proxy');
-  assert.equal(payload.version, '0.29.83');
+  assert.equal(payload.version, '0.29.84');
   assert.equal(payload.session_id, 'status-s1');
   assert.equal(payload.phase, 'thinking');
-  assert.match(payload.display, /CCTP 0\.29\.83/);
+  assert.match(payload.display, /CCTP 0\.29\.84/);
   assert.match(payload.display, /思考中/);
   assert.equal(upstreamCalls, 0);
   assert.doesNotMatch(JSON.stringify(payload), /prompt|message|content|tool_input/i);
