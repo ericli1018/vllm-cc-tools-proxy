@@ -1,3 +1,7 @@
+## V0.29.89 candidate
+
+See [compatibility changes and limitations](change_log/V0.29.89-Reasoning_Compatibility.md). Set `REASONING_COMPAT_MODE=deepseek_v41` explicitly for DeepSeek V4.1 routes.
+
 # VLLM-CC-TOOLS-PROXY
 
 ## V0.29.88 Auto Mode Cache Compatibility

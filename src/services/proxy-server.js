@@ -1,3 +1,5 @@
+import { reasoningMode, normalizeReasoning } from '../proxy/reasoning-compat.js';
+import { createHash as purposeHash } from 'node:crypto';
 import { isClassifierRequest, cacheUsage } from '../proxy/classifier-purpose.js';
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -182,7 +184,9 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
   // Runtime context is normalized once at client-request ingress. Never refresh it
   // here: this function can run multiple times during one managed interaction.
   const outbound = baseRouteContext.getStore()?.classifier ? { request } : applyMediaHistoryBudget(request, config, selectedRoute);
-  const upstreamRequest = rewriteBaseRequest(outbound.request, selectedRoute.model);
+  const mode = reasoningMode(selectedRoute, config);
+  const upstreamRequest = normalizeReasoning(rewriteBaseRequest(outbound.request, selectedRoute.model), mode);
+  if (mode !== 'passthrough') log(config, 'info', 'reasoning_compat', { requestId: baseRouteContext.getStore()?.requestId, mode, input_effort: request.output_config?.effort ?? request.reasoning_effort, output_effort: upstreamRequest.output_config?.effort, thinking_disabled: upstreamRequest.thinking?.type === 'disabled' });
   log(config, 'info', 'base_model_selected', {
     client_model: String(request?.model || ''),
     upstream_model: selectedBaseModel.model,
@@ -214,7 +218,7 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
         headers: openaiBackend ? { 'content-type': 'application/json', ...(selectedRoute.apiKey ? { authorization: `Bearer ${selectedRoute.apiKey}` } : {}) } : anthropicHeaders,
         body: JSON.stringify(openaiBackend ? toOpenAIRequest(upstreamRequest, {
           mapThinkingBudget: selectedRoute.thinkingBudgetEnabled ?? config.vllmOpenaiThinkingBudgetEnabled ?? false,
-          thinkingBudgetFormat: selectedRoute.thinkingBudgetFormat,
+          thinkingBudgetFormat: selectedRoute.thinkingBudgetFormat, reasoningCompatMode: mode,
         }) : upstreamRequest),
         signal,
         onResponseChunk: typeof onResponseChunk === 'function'
@@ -1441,6 +1445,9 @@ export function createProxyServer(config, dependencies = {}) {
       const hasSafeguards = hasSafeguardsRequest(original);
       const classifier = isClassifierRequest(original, config.classifierAliases || [], hasSafeguards)
         && !classifyClaudeCodeCompactRequest(original).compact;
+      if (!classifier && !hasSafeguards && original.stream !== true && original.messages?.length === 2 && !original.tools?.length) {
+        log(config, 'info', 'classifier_candidate_observed', { requestId, model: original.model, confirmed: false });
+      }
       if (classifier) {
         baseRouteContext.enterWith({ route: pinnedBaseRoute, requestId, clientModelAlias, classifier: true });
         const started = Date.now();
@@ -1452,7 +1459,7 @@ export function createProxyServer(config, dependencies = {}) {
         return sendJson(res, 200, payload);
       }
       const prefixKey = prefixSessionKey(req.headers, original, JSON.stringify([
-        'messages', hasSafeguards ? 'safeguards' : 'general', original.model, pinnedBaseRoute.url, pinnedBaseRoute.model, pinnedBaseRoute.protocol,
+        'messages', hasSafeguards ? 'safeguards' : (!original.tools?.length ? 'plain:' + purposeHash('sha256').update(JSON.stringify(original.system ?? null)).digest('hex') : 'general'), original.model, pinnedBaseRoute.url, pinnedBaseRoute.model, pinnedBaseRoute.protocol,
       ]));
       let prefixResult = prefixStabilizer.stabilize(original, {
         key: prefixKey,

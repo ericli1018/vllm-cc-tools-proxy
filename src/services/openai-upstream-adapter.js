@@ -1,3 +1,4 @@
+import { normalizeReasoning } from '../proxy/reasoning-compat.js';
 // Base-model protocol boundary: Anthropic Messages <-> OpenAI Chat Completions.
 // Deliberately does not modify the public Claude Code /v1/messages contract.
 import { HttpError } from '../lib/http.js';
@@ -10,7 +11,7 @@ const OPENAI_REASONING_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'h
 // Anthropic effort describes overall generation work. vLLM's Chat Completions
 // reasoning_effort is the closest native control; server-side effort maps are
 // responsible for translating unsupported per-model levels.
-function applyThinkingControls(out, request, { mapThinkingBudget = false, thinkingBudgetFormat } = {}) {
+function applyThinkingControls(out, request, { mapThinkingBudget = false, thinkingBudgetFormat, reasoningCompatMode } = {}) {
   // Explicit route format takes precedence. When absent, preserve the v0.29.72
   // boolean switch (true -> vLLM extension; false -> no budget field).
   const budgetFormat = thinkingBudgetFormat ?? (mapThinkingBudget ? 'vllm' : 'none');
@@ -19,7 +20,7 @@ function applyThinkingControls(out, request, { mapThinkingBudget = false, thinki
   }
   const selectedEffort = request?.output_config?.effort ?? request?.reasoning_effort;
   if (selectedEffort != null) {
-    if (typeof selectedEffort !== 'string' || !OPENAI_REASONING_EFFORTS.has(selectedEffort)) {
+    if (!OPENAI_REASONING_EFFORTS.has(selectedEffort) && !(reasoningCompatMode === 'deepseek_v41' && Number.isInteger(selectedEffort) && selectedEffort >= 1 && selectedEffort <= 100)) {
       throw new HttpError(400, 'Unsupported OpenAI reasoning effort.', { code: 'invalid_reasoning_effort' });
     }
     out.reasoning_effort = selectedEffort;
@@ -27,7 +28,8 @@ function applyThinkingControls(out, request, { mapThinkingBudget = false, thinki
   const explicitlyDisabled = request?.thinking?.type === 'disabled'
     || request?.chat_template_kwargs?.enable_thinking === false;
   if (explicitlyDisabled) {
-    out.reasoning_effort = 'none';
+    if (reasoningCompatMode === 'deepseek_v41') { delete out.reasoning_effort; out.chat_template_kwargs = { enable_thinking: false }; }
+    else out.reasoning_effort = 'none';
     return;
   }
   // No explicit effort: enable thinking for templates which default to off.
@@ -52,6 +54,7 @@ function reasoningOf(value) {
 }
 
 export function toOpenAIRequest(request, options = {}) {
+  request = normalizeReasoning(request, options.reasoningCompatMode);
   const messages = [];
   // Top-level system belongs at the beginning. Historical system/developer
   // messages retain their own role and position; hoisting them changes both

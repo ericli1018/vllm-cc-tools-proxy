@@ -30,7 +30,7 @@ test('proxy health endpoint reports diagnostic release, admission and cache stat
   const response = await fetch(`${url}/health`);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    status: 'ok', service: 'proxy', version: '0.29.88', revision: 'test',
+    status: 'ok', service: 'proxy', version: '0.29.89', revision: 'test',
     vision: { active: 0, limit: 1 },
     web_fetch_processor: { active: 0, limit: 3, queued: 0 },
     cache: {
@@ -3287,7 +3287,7 @@ test('V0.2.28.17 read-only session status endpoint returns semantic telemetry wi
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const payload = await response.json();
   assert.equal(payload.service, 'cc-tool-proxy');
-  assert.equal(payload.version, '0.29.88');
+  assert.equal(payload.version, '0.29.89');
   assert.equal(payload.session_id, 'status-s1');
   assert.equal(payload.phase, 'thinking');
   assert.match(payload.display, /CCTP 0\.29\.88/);

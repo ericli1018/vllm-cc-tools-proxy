@@ -1,3 +1,4 @@
+import { reasoningMode, normalizeReasoning } from '../proxy/reasoning-compat.js';
 import { HttpError, sendJson, writeChunk } from '../lib/http.js';
 import { buildUpstreamUrl } from '../proxy/bypass.js';
 import { rewriteBaseRequest } from '../proxy/base-model.js';
@@ -199,7 +200,7 @@ export async function forwardSafeguardedMessages(req, res, config, {
     });
     const response = await requestBaseUpstream(target, {
       method: 'POST', headers: backendHeaders(req.headers, route, config),
-      body: JSON.stringify(rewriteBaseRequest(request, route.model)), signal: controller.signal,
+      body: JSON.stringify(normalizeReasoning(rewriteBaseRequest(request, route.model), reasoningMode(route, config))), signal: controller.signal,
     }, config.vllmBaseTimeouts);
     const headers = responseHeaders(response);
     onEvent('safeguards_upstream_status', { http_status: response.status });

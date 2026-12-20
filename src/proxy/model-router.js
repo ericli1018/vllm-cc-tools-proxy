@@ -127,7 +127,9 @@ export function configureModelRoutes(env) {
         && (!Number.isSafeInteger(entry.media_history_max_total_images) || entry.media_history_max_total_images < 0 || entry.media_history_max_total_images > 256)) {
       throw new Error(`Model route ${alias}: media_history_max_total_images must be an integer between 0 and 256`);
     }
+    if (entry.reasoning_compat_mode !== undefined && !['auto','passthrough','deepseek_v41'].includes(entry.reasoning_compat_mode)) throw new Error(`Model route ${alias}: invalid reasoning_compat_mode`);
     routes[alias] = Object.freeze({
+      ...(entry.reasoning_compat_mode === undefined ? {} : { reasoningCompatMode: entry.reasoning_compat_mode }),
       url, protocol, model, apiKey, alias,
       compactUseRoute: entry.compact_use_route ?? true,
       visualUseRoute: entry.visual_use_route ?? true,

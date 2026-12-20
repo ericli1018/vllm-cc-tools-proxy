@@ -1,3 +1,4 @@
+import { reasoningMode } from '../proxy/reasoning-compat.js';
 // Token counting is a backend operation: never infer a count from characters,
 // ask a generation endpoint, or move to a different route after an error.
 import { HttpError } from '../lib/http.js';
@@ -101,7 +102,7 @@ export async function countOpenAIInputTokens(request, route, config, options = {
   // model name as a public alias and never fall back to the global Base server.
   const body = toTokenizeRequest({ ...request, model: route.model || request.model }, {
     mapThinkingBudget: route.thinkingBudgetEnabled ?? config.vllmOpenaiThinkingBudgetEnabled ?? false,
-    thinkingBudgetFormat: route.thinkingBudgetFormat,
+    thinkingBudgetFormat: route.thinkingBudgetFormat, reasoningCompatMode: reasoningMode(route, config),
   });
   for (const endpoint of TOKENIZER_PATHS) {
     const payload = await requestCount(route, endpoint, body, config, options);

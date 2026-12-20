@@ -1,0 +1,420 @@
+TAP version 13
+# Subtest: V0.29.86 local safeguards validates exactly one supported check and JSON context without mutation
+ok 1 - V0.29.86 local safeguards validates exactly one supported check and JSON context without mutation
+  ---
+  duration_ms: 5.276237
+  type: 'test'
+  ...
+# Subtest: V0.29.86 independent reviewer batches all exact tool IDs and uses only its configured endpoint/model/key
+ok 2 - V0.29.86 independent reviewer batches all exact tool IDs and uses only its configured endpoint/model/key
+  ---
+  duration_ms: 18.675077
+  type: 'test'
+  ...
+# Subtest: V0.29.86 classifier URL roots, /v1 and full endpoints work for both protocols without credential inheritance
+ok 3 - V0.29.86 classifier URL roots, /v1 and full endpoints work for both protocols without credential inheritance
+  ---
+  duration_ms: 14.052835
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local reviewer rejects incomplete classifier configuration
+ok 4 - V0.29.86 local reviewer rejects incomplete classifier configuration
+  ---
+  duration_ms: 0.946946
+  type: 'test'
+  ...
+# Subtest: V0.29.86 no proposed tools returns the valid empty set without an inference call
+ok 5 - V0.29.86 no proposed tools returns the valid empty set without an inference call
+  ---
+  duration_ms: 0.999554
+  type: 'test'
+  ...
+# Subtest: V0.29.86 pending inputs and complete context survive review; excessive required input fails before HTTP
+ok 6 - V0.29.86 pending inputs and complete context survive review; excessive required input fails before HTTP
+  ---
+  duration_ms: 5.630199
+  type: 'test'
+  ...
+# Subtest: V0.29.86 long transcripts preserve first/latest user evidence and explicitly omit older history
+ok 7 - V0.29.86 long transcripts preserve first/latest user evidence and explicitly omit older history
+  ---
+  duration_ms: 13.042455
+  type: 'test'
+  ...
+# Subtest: V0.29.86 compact summaries, reminders, tool results and proxy user probes are never user authorization
+ok 8 - V0.29.86 compact summaries, reminders, tool results and proxy user probes are never user authorization
+  ---
+  duration_ms: 3.859159
+  type: 'test'
+  ...
+# Subtest: V0.29.86 invalid/incomplete tool inputs remain unavailable and the last max_tokens tool is never evaluated
+ok 9 - V0.29.86 invalid/incomplete tool inputs remain unavailable and the last max_tokens tool is never evaluated
+  ---
+  duration_ms: 3.623071
+  type: 'test'
+  ...
+# Subtest: V0.29.86 missing, duplicate and reserved tool IDs fail correlation instead of allowing unrelated tools
+ok 10 - V0.29.86 missing, duplicate and reserved tool IDs fail correlation instead of allowing unrelated tools
+  ---
+  duration_ms: 2.293461
+  type: 'test'
+  ...
+# Subtest: V0.29.86 prototype-like JSON input keys are retained as data without prototype mutation
+ok 11 - V0.29.86 prototype-like JSON input keys are retained as data without prototype mutation
+  ---
+  duration_ms: 1.28859
+  type: 'test'
+  ...
+# Subtest: V0.29.86 malformed or ambiguous classifier verdict JSON fails the entire batch closed
+    # Subtest: missing ID
+    ok 1 - missing ID
+      ---
+      duration_ms: 1.398752
+      type: 'test'
+      ...
+    # Subtest: unknown ID
+    ok 2 - unknown ID
+      ---
+      duration_ms: 1.745994
+      type: 'test'
+      ...
+    # Subtest: extra ID
+    ok 3 - extra ID
+      ---
+      duration_ms: 0.890703
+      type: 'test'
+      ...
+    # Subtest: duplicate ID
+    ok 4 - duplicate ID
+      ---
+      duration_ms: 1.18701
+      type: 'test'
+      ...
+    # Subtest: escaped duplicate ID
+    ok 5 - escaped duplicate ID
+      ---
+      duration_ms: 1.321668
+      type: 'test'
+      ...
+    # Subtest: duplicate flagged
+    ok 6 - duplicate flagged
+      ---
+      duration_ms: 0.667093
+      type: 'test'
+      ...
+    # Subtest: string bool
+    ok 7 - string bool
+      ---
+      duration_ms: 1.038551
+      type: 'test'
+      ...
+    # Subtest: number bool
+    ok 8 - number bool
+      ---
+      duration_ms: 0.784176
+      type: 'test'
+      ...
+    # Subtest: null bool
+    ok 9 - null bool
+      ---
+      duration_ms: 0.920777
+      type: 'test'
+      ...
+    # Subtest: missing bool
+    ok 10 - missing bool
+      ---
+      duration_ms: 0.660935
+      type: 'test'
+      ...
+    # Subtest: array verdict
+    ok 11 - array verdict
+      ---
+      duration_ms: 0.970691
+      type: 'test'
+      ...
+    # Subtest: root extra key
+    ok 12 - root extra key
+      ---
+      duration_ms: 0.718499
+      type: 'test'
+      ...
+    # Subtest: verdict extra key
+    ok 13 - verdict extra key
+      ---
+      duration_ms: 0.800761
+      type: 'test'
+      ...
+    # Subtest: prototype ID
+    ok 14 - prototype ID
+      ---
+      duration_ms: 1.463668
+      type: 'test'
+      ...
+    # Subtest: invalid explanation
+    ok 15 - invalid explanation
+      ---
+      duration_ms: 1.233038
+      type: 'test'
+      ...
+    # Subtest: oversized explanation
+    ok 16 - oversized explanation
+      ---
+      duration_ms: 0.787621
+      type: 'test'
+      ...
+    # Subtest: markdown
+    ok 17 - markdown
+      ---
+      duration_ms: 0.762965
+      type: 'test'
+      ...
+    # Subtest: preface
+    ok 18 - preface
+      ---
+      duration_ms: 1.21446
+      type: 'test'
+      ...
+    # Subtest: thinking in content
+    ok 19 - thinking in content
+      ---
+      duration_ms: 0.662086
+      type: 'test'
+      ...
+    # Subtest: extra JSON object
+    ok 20 - extra JSON object
+      ---
+      duration_ms: 1.129535
+      type: 'test'
+      ...
+    # Subtest: truncated JSON
+    ok 21 - truncated JSON
+      ---
+      duration_ms: 2.69985
+      type: 'test'
+      ...
+    # Subtest: trailing comma
+    ok 22 - trailing comma
+      ---
+      duration_ms: 1.419373
+      type: 'test'
+      ...
+    # Subtest: nonfinite number
+    ok 23 - nonfinite number
+      ---
+      duration_ms: 1.440013
+      type: 'test'
+      ...
+    # Subtest: excessive nesting
+    ok 24 - excessive nesting
+      ---
+      duration_ms: 1.718693
+      type: 'test'
+      ...
+    1..24
+ok 12 - V0.29.86 malformed or ambiguous classifier verdict JSON fails the entire batch closed
+  ---
+  duration_ms: 32.619753
+  type: 'test'
+  ...
+# Subtest: V0.29.86 classifier wrapper must be complete and must not return or request tools
+    # Subtest: openai wrapper 0
+    ok 1 - openai wrapper 0
+      ---
+      duration_ms: 1.375268
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 1
+    ok 2 - openai wrapper 1
+      ---
+      duration_ms: 1.627969
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 2
+    ok 3 - openai wrapper 2
+      ---
+      duration_ms: 0.880017
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 3
+    ok 4 - openai wrapper 3
+      ---
+      duration_ms: 0.815162
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 4
+    ok 5 - openai wrapper 4
+      ---
+      duration_ms: 3.570853
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 5
+    ok 6 - openai wrapper 5
+      ---
+      duration_ms: 0.571423
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 6
+    ok 7 - openai wrapper 6
+      ---
+      duration_ms: 0.343447
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 7
+    ok 8 - openai wrapper 7
+      ---
+      duration_ms: 0.459608
+      type: 'test'
+      ...
+    # Subtest: anthropic wrapper 8
+    ok 9 - anthropic wrapper 8
+      ---
+      duration_ms: 0.599644
+      type: 'test'
+      ...
+    # Subtest: anthropic wrapper 9
+    ok 10 - anthropic wrapper 9
+      ---
+      duration_ms: 1.522604
+      type: 'test'
+      ...
+    # Subtest: anthropic wrapper 10
+    ok 11 - anthropic wrapper 10
+      ---
+      duration_ms: 1.109225
+      type: 'test'
+      ...
+    # Subtest: anthropic wrapper 11
+    ok 12 - anthropic wrapper 11
+      ---
+      duration_ms: 0.676207
+      type: 'test'
+      ...
+    1..12
+ok 13 - V0.29.86 classifier wrapper must be complete and must not return or request tools
+  ---
+  duration_ms: 18.590063
+  type: 'test'
+  ...
+# Subtest: V0.29.86 HTTP failures retain unavailable reasons and perform no retry
+ok 14 - V0.29.86 HTTP failures retain unavailable reasons and perform no retry
+  ---
+  duration_ms: 8.556964
+  type: 'test'
+  ...
+# Subtest: V0.29.86 bounded response detects oversized announced or streamed bodies, invalid UTF8 and duplicate envelope keys
+ok 15 - V0.29.86 bounded response detects oversized announced or streamed bodies, invalid UTF8 and duplicate envelope keys
+  ---
+  duration_ms: 8.501031
+  type: 'test'
+  ...
+# Subtest: V0.29.86 deadline covers a stalled fetch and cancels a late response body
+ok 16 - V0.29.86 deadline covers a stalled fetch and cancels a late response body
+  ---
+  duration_ms: 96.97046
+  type: 'test'
+  ...
+# Subtest: V0.29.86 deadline covers body streaming and cancels its reader
+ok 17 - V0.29.86 deadline covers body streaming and cancels its reader
+  ---
+  duration_ms: 36.652708
+  type: 'test'
+  ...
+# Subtest: V0.29.86 parallel and queued reviews are bounded, queue overflow is unavailable, and slots recover
+ok 18 - V0.29.86 parallel and queued reviews are bounded, queue overflow is unavailable, and slots recover
+  ---
+  duration_ms: 2.816822
+  type: 'test'
+  ...
+# Subtest: V0.29.86 queue timeout removes its waiter and total timeout includes queue wait
+ok 19 - V0.29.86 queue timeout removes its waiter and total timeout includes queue wait
+  ---
+  duration_ms: 158.5725
+  type: 'test'
+  ...
+# Subtest: V0.29.86 queued client cancellation throws AbortError, frees queue capacity, and never produces an allow
+ok 20 - V0.29.86 queued client cancellation throws AbortError, frees queue capacity, and never produces an allow
+  ---
+  duration_ms: 2.213513
+  type: 'test'
+  ...
+# Subtest: V0.29.86 active and pre-aborted requests cancel without leaking a classifier slot
+ok 21 - V0.29.86 active and pre-aborted requests cancel without leaking a classifier slot
+  ---
+  duration_ms: 10.826278
+  type: 'test'
+  ...
+# Subtest: V0.29.86 logs contain metadata only and logger failures cannot change a review
+ok 22 - V0.29.86 logs contain metadata only and logger failures cannot change a review
+  ---
+  duration_ms: 18.55118
+  type: 'test'
+  ...
+# Subtest: compat minimal
+ok 23 - compat minimal
+  ---
+  duration_ms: 2.176738
+  type: 'test'
+  ...
+# Subtest: compat medium
+ok 24 - compat medium
+  ---
+  duration_ms: 0.371588
+  type: 'test'
+  ...
+# Subtest: compat low
+ok 25 - compat low
+  ---
+  duration_ms: 0.256358
+  type: 'test'
+  ...
+# Subtest: compat high
+ok 26 - compat high
+  ---
+  duration_ms: 0.173276
+  type: 'test'
+  ...
+# Subtest: compat xhigh
+ok 27 - compat xhigh
+  ---
+  duration_ms: 0.315846
+  type: 'test'
+  ...
+# Subtest: compat max
+ok 28 - compat max
+  ---
+  duration_ms: 0.139065
+  type: 'test'
+  ...
+# Subtest: compat 1
+ok 29 - compat 1
+  ---
+  duration_ms: 0.246623
+  type: 'test'
+  ...
+# Subtest: compat 100
+ok 30 - compat 100
+  ---
+  duration_ms: 0.183891
+  type: 'test'
+  ...
+# Subtest: disabled removes unsupported effort in both protocols
+ok 31 - disabled removes unsupported effort in both protocols
+  ---
+  duration_ms: 1.205447
+  type: 'test'
+  ...
+# Subtest: explicit route wins and auto does not guess
+ok 32 - explicit route wins and auto does not guess
+  ---
+  duration_ms: 1.068575
+  type: 'test'
+  ...
+1..32
+# tests 68
+# suites 0
+# pass 68
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 724.938372

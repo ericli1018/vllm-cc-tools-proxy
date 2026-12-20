@@ -1,0 +1,1350 @@
+TAP version 13
+# Subtest: V0.29.72 translates all Claude effort levels without rewriting xhigh or max
+ok 1 - V0.29.72 translates all Claude effort levels without rewriting xhigh or max
+  ---
+  duration_ms: 53.869083
+  type: 'test'
+  ...
+# Subtest: V0.29.72 respects disabled and enabled thinking without destroying explicit effort
+ok 2 - V0.29.72 respects disabled and enabled thinking without destroying explicit effort
+  ---
+  duration_ms: 0.872138
+  type: 'test'
+  ...
+# Subtest: V0.29.72 opt-in maps manual budget to vLLM thinking_token_budget, never max_tokens
+ok 3 - V0.29.72 opt-in maps manual budget to vLLM thinking_token_budget, never max_tokens
+  ---
+  duration_ms: 1.064941
+  type: 'test'
+  ...
+# Subtest: V0.29.72 validates global opt-in and route-level overrides
+ok 4 - V0.29.72 validates global opt-in and route-level overrides
+  ---
+  duration_ms: 85.739173
+  type: 'test'
+  ...
+# Subtest: V0.29.72 converts OpenAI reasoning or legacy reasoning_content to thinking before text and tools
+ok 5 - V0.29.72 converts OpenAI reasoning or legacy reasoning_content to thinking before text and tools
+  ---
+  duration_ms: 5.591241
+  type: 'test'
+  ...
+# Subtest: V0.29.72 streams reasoning_content and reasoning as thinking_delta before text_delta
+ok 6 - V0.29.72 streams reasoning_content and reasoning as thinking_delta before text_delta
+  ---
+  duration_ms: 7.05533
+  type: 'test'
+  ...
+# Subtest: V0.29.72 streaming reasoning interleaves safely with tool calls
+ok 7 - V0.29.72 streaming reasoning interleaves safely with tool calls
+  ---
+  duration_ms: 9.25621
+  type: 'test'
+  ...
+# Subtest: V0.29.72 non-SSE OpenAI payload in streaming request includes thinking block
+ok 8 - V0.29.72 non-SSE OpenAI payload in streaming request includes thinking block
+  ---
+  duration_ms: 2.01879
+  type: 'test'
+  ...
+# Subtest: V0.29.72 HTTP: route-selected OpenAI API receives client effort and opt-in budget
+ok 9 - V0.29.72 HTTP: route-selected OpenAI API receives client effort and opt-in budget
+  ---
+  duration_ms: 504.186814
+  type: 'test'
+  ...
+# Subtest: V0.29.72 decoder and existing Anthropic collector preserve streamed reasoning + tool result
+ok 10 - V0.29.72 decoder and existing Anthropic collector preserve streamed reasoning + tool result
+  ---
+  duration_ms: 50.466312
+  type: 'test'
+  ...
+# Subtest: V0.29.72 explicit disabled mode takes precedence over recovery effort and blocks budget
+ok 11 - V0.29.72 explicit disabled mode takes precedence over recovery effort and blocks budget
+  ---
+  duration_ms: 0.421522
+  type: 'test'
+  ...
+# Subtest: V0.29.72 HTTP streaming maps output_config.effort and reasoning without changing tool protocol
+ok 12 - V0.29.72 HTTP streaming maps output_config.effort and reasoning without changing tool protocol
+  ---
+  duration_ms: 295.542082
+  type: 'test'
+  ...
+# Subtest: V0.29.72 does not emit nested thinking after an uncommitted streaming tool call
+ok 13 - V0.29.72 does not emit nested thinking after an uncommitted streaming tool call
+  ---
+  duration_ms: 15.762295
+  type: 'test'
+  ...
+# Subtest: V0.29.77 routed OpenAI count queries tokenizer for base suffix 
+ok 14 - V0.29.77 routed OpenAI count queries tokenizer for base suffix 
+  ---
+  duration_ms: 318.182024
+  type: 'test'
+  ...
+# Subtest: V0.29.77 routed OpenAI count queries tokenizer for base suffix /v1
+ok 15 - V0.29.77 routed OpenAI count queries tokenizer for base suffix /v1
+  ---
+  duration_ms: 87.190147
+  type: 'test'
+  ...
+# Subtest: V0.29.77 routed OpenAI count queries tokenizer for base suffix /v1/
+ok 16 - V0.29.77 routed OpenAI count queries tokenizer for base suffix /v1/
+  ---
+  duration_ms: 55.087665
+  type: 'test'
+  ...
+# Subtest: V0.29.77 routed OpenAI count queries tokenizer for base suffix /v1/chat/completions
+ok 17 - V0.29.77 routed OpenAI count queries tokenizer for base suffix /v1/chat/completions
+  ---
+  duration_ms: 83.078375
+  type: 'test'
+  ...
+# Subtest: V0.29.77 routed OpenAI count queries tokenizer for base suffix /gateway/v1/messages
+ok 18 - V0.29.77 routed OpenAI count queries tokenizer for base suffix /gateway/v1/messages
+  ---
+  duration_ms: 318.830056
+  type: 'test'
+  ...
+# Subtest: V0.29.77 counting retains converted system, tools, tool results and thinking, never generation fields
+ok 19 - V0.29.77 counting retains converted system, tools, tool results and thinking, never generation fields
+  ---
+  duration_ms: 176.980506
+  type: 'test'
+  ...
+# Subtest: V0.29.77 simultaneous counts keep URL, key and model isolated per alias
+ok 20 - V0.29.77 simultaneous counts keep URL, key and model isolated per alias
+  ---
+  duration_ms: 485.55229
+  type: 'test'
+  ...
+# Subtest: V0.29.77 count unknown alias reject
+ok 21 - V0.29.77 count unknown alias reject
+  ---
+  duration_ms: 290.627222
+  type: 'test'
+  ...
+# Subtest: V0.29.77 count unknown alias fallback
+ok 22 - V0.29.77 count unknown alias fallback
+  ---
+  duration_ms: 117.492155
+  type: 'test'
+  ...
+# Subtest: V0.29.77 OpenAI Base without router uses its own tokenizer
+ok 23 - V0.29.77 OpenAI Base without router uses its own tokenizer
+  ---
+  duration_ms: 139.673973
+  type: 'test'
+  ...
+# Subtest: V0.29.77 direct /tokenize follows router preserving native request and token IDs
+ok 24 - V0.29.77 direct /tokenize follows router preserving native request and token IDs
+  ---
+  duration_ms: 151.966183
+  type: 'test'
+  ...
+# Subtest: V0.29.77 direct /v1/tokenize follows router preserving native request and token IDs
+ok 25 - V0.29.77 direct /v1/tokenize follows router preserving native request and token IDs
+  ---
+  duration_ms: 125.250701
+  type: 'test'
+  ...
+# Subtest: V0.29.77 direct /v1/tokenize/ follows router preserving native request and token IDs
+ok 26 - V0.29.77 direct /v1/tokenize/ follows router preserving native request and token IDs
+  ---
+  duration_ms: 111.252136
+  type: 'test'
+  ...
+# Subtest: V0.29.77 unsupported endpoint fallback stays on route: /v1/tokenize
+ok 27 - V0.29.77 unsupported endpoint fallback stays on route: /v1/tokenize
+  ---
+  duration_ms: 246.251338
+  type: 'test'
+  ...
+# Subtest: V0.29.77 unsupported endpoint fallback stays on route: /v1/messages/count_tokens
+ok 28 - V0.29.77 unsupported endpoint fallback stays on route: /v1/messages/count_tokens
+  ---
+  duration_ms: 146.405356
+  type: 'test'
+  ...
+# Subtest: V0.29.77 tokenizer HTTP 400 must not fallback or leak upstream content
+ok 29 - V0.29.77 tokenizer HTTP 400 must not fallback or leak upstream content
+  ---
+  duration_ms: 229.372567
+  type: 'test'
+  ...
+# Subtest: V0.29.77 tokenizer HTTP 401 must not fallback or leak upstream content
+ok 30 - V0.29.77 tokenizer HTTP 401 must not fallback or leak upstream content
+  ---
+  duration_ms: 120.7728
+  type: 'test'
+  ...
+# Subtest: V0.29.77 tokenizer HTTP 403 must not fallback or leak upstream content
+ok 31 - V0.29.77 tokenizer HTTP 403 must not fallback or leak upstream content
+  ---
+  duration_ms: 107.8965
+  type: 'test'
+  ...
+# Subtest: V0.29.77 tokenizer HTTP 429 must not fallback or leak upstream content
+ok 32 - V0.29.77 tokenizer HTTP 429 must not fallback or leak upstream content
+  ---
+  duration_ms: 35.869966
+  type: 'test'
+  ...
+# Subtest: V0.29.77 tokenizer HTTP 500 must not fallback or leak upstream content
+ok 33 - V0.29.77 tokenizer HTTP 500 must not fallback or leak upstream content
+  ---
+  duration_ms: 69.461863
+  type: 'test'
+  ...
+# Subtest: V0.29.77 tokenizer HTTP 302 must not fallback or leak upstream content
+ok 34 - V0.29.77 tokenizer HTTP 302 must not fallback or leak upstream content
+  ---
+  duration_ms: 51.382513
+  type: 'test'
+  ...
+# Subtest: V0.29.77 invalid count null cannot become a zero success
+ok 35 - V0.29.77 invalid count null cannot become a zero success
+  ---
+  duration_ms: 30.561481
+  type: 'test'
+  ...
+# Subtest: V0.29.77 invalid count -1 cannot become a zero success
+ok 36 - V0.29.77 invalid count -1 cannot become a zero success
+  ---
+  duration_ms: 28.094834
+  type: 'test'
+  ...
+# Subtest: V0.29.77 invalid count 1.5 cannot become a zero success
+ok 37 - V0.29.77 invalid count 1.5 cannot become a zero success
+  ---
+  duration_ms: 48.703483
+  type: 'test'
+  ...
+# Subtest: V0.29.77 invalid count "123" cannot become a zero success
+ok 38 - V0.29.77 invalid count "123" cannot become a zero success
+  ---
+  duration_ms: 36.974885
+  type: 'test'
+  ...
+# Subtest: V0.29.77 invalid count true cannot become a zero success
+ok 39 - V0.29.77 invalid count true cannot become a zero success
+  ---
+  duration_ms: 31.831413
+  type: 'test'
+  ...
+# Subtest: V0.29.77 invalid count 9007199254740992 cannot become a zero success
+ok 40 - V0.29.77 invalid count 9007199254740992 cannot become a zero success
+  ---
+  duration_ms: 35.582813
+  type: 'test'
+  ...
+# Subtest: V0.29.77 backend confirmed zero is allowed; missing count or empty body is not
+ok 41 - V0.29.77 backend confirmed zero is allowed; missing count or empty body is not
+  ---
+  duration_ms: 34.094749
+  type: 'test'
+  ...
+# Subtest: V0.29.77 all counting endpoints unsupported yields explicit 501, never generation
+ok 42 - V0.29.77 all counting endpoints unsupported yields explicit 501, never generation
+  ---
+  duration_ms: 29.719539
+  type: 'test'
+  ...
+# Subtest: V0.29.77 Managed uses pinned count for SSE and inference usage for JSON stream=true
+ok 43 - V0.29.77 Managed uses pinned count for SSE and inference usage for JSON stream=true
+  ---
+  duration_ms: 70.273349
+  type: 'test'
+  ...
+# Subtest: V0.29.77 Managed uses pinned count for SSE and inference usage for JSON stream=false
+ok 44 - V0.29.77 Managed uses pinned count for SSE and inference usage for JSON stream=false
+  ---
+  duration_ms: 35.389697
+  type: 'test'
+  ...
+# Subtest: V0.29.77 tokenizer endpoints enforce ingress auth before touching any backend
+ok 45 - V0.29.77 tokenizer endpoints enforce ingress auth before touching any backend
+  ---
+  duration_ms: 99.081846
+  type: 'test'
+  ...
+# Subtest: V0.29.77 no configured route key never forwards ingress key
+ok 46 - V0.29.77 no configured route key never forwards ingress key
+  ---
+  duration_ms: 48.729512
+  type: 'test'
+  ...
+# Subtest: V0.29.77 explicit backend model-not-found 404 is not capability fallback
+ok 47 - V0.29.77 explicit backend model-not-found 404 is not capability fallback
+  ---
+  duration_ms: 81.360493
+  type: 'test'
+  ...
+# Subtest: V0.29.77 tokenizer header timeout is not retried on another endpoint
+ok 48 - V0.29.77 tokenizer header timeout is not retried on another endpoint
+  ---
+  duration_ms: 95.948868
+  type: 'test'
+  ...
+# Subtest: V0.29.77 client cancellation aborts the backend tokenizer connection
+ok 49 - V0.29.77 client cancellation aborts the backend tokenizer connection
+  ---
+  duration_ms: 44.731198
+  type: 'test'
+  ...
+# Subtest: V0.29.77 oversized tokenizer JSON is bounded and returns 502
+ok 50 - V0.29.77 oversized tokenizer JSON is bounded and returns 502
+  ---
+  duration_ms: 19.27321
+  type: 'test'
+  ...
+# Subtest: V0.29.77 failed Managed preflight logs failure and does not claim a successful zero count
+ok 51 - V0.29.77 failed Managed preflight logs failure and does not claim a successful zero count
+  ---
+  duration_ms: 16.656263
+  type: 'test'
+  ...
+# Subtest: V0.29.77 direct tokenizer rejects invalid JSON without using Base
+ok 52 - V0.29.77 direct tokenizer rejects invalid JSON without using Base
+  ---
+  duration_ms: 20.41225
+  type: 'test'
+  ...
+# Subtest: V0.29.77 direct tokenizer unknown alias follows reject policy
+ok 53 - V0.29.77 direct tokenizer unknown alias follows reject policy
+  ---
+  duration_ms: 9.946492
+  type: 'test'
+  ...
+# Subtest: V0.29.77 token-count diagnostics retain request correlation without credentials or content
+ok 54 - V0.29.77 token-count diagnostics retain request correlation without credentials or content
+  ---
+  duration_ms: 33.268271
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local review over HTTP anthropic JSON preserves two mixed tool verdicts and wildcard case
+ok 55 - V0.29.86 local review over HTTP anthropic JSON preserves two mixed tool verdicts and wildcard case
+  ---
+  duration_ms: 709.376618
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local review over HTTP anthropic SSE preserves two mixed tool verdicts and wildcard case
+ok 56 - V0.29.86 local review over HTTP anthropic SSE preserves two mixed tool verdicts and wildcard case
+  ---
+  duration_ms: 543.150687
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local review over HTTP openai JSON preserves two mixed tool verdicts and wildcard case
+ok 57 - V0.29.86 local review over HTTP openai JSON preserves two mixed tool verdicts and wildcard case
+  ---
+  duration_ms: 844.623275
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local review over HTTP openai SSE preserves two mixed tool verdicts and wildcard case
+ok 58 - V0.29.86 local review over HTTP openai SSE preserves two mixed tool verdicts and wildcard case
+  ---
+  duration_ms: 305.426238
+  type: 'test'
+  ...
+# Subtest: V0.29.86 HTTP reviewer with no key never inherits client, route or Base credentials
+ok 59 - V0.29.86 HTTP reviewer with no key never inherits client, route or Base credentials
+  ---
+  duration_ms: 204.908624
+  type: 'test'
+  ...
+# Subtest: V0.29.86 HTTP request without safeguards never calls the configured reviewer
+ok 60 - V0.29.86 HTTP request without safeguards never calls the configured reviewer
+  ---
+  duration_ms: 313.055925
+  type: 'test'
+  ...
+# Subtest: V0.29.86 no-tool HTTP response has an available empty review set without classifier inference (JSON)
+ok 61 - V0.29.86 no-tool HTTP response has an available empty review set without classifier inference (JSON)
+  ---
+  duration_ms: 290.79691
+  type: 'test'
+  ...
+# Subtest: V0.29.86 no-tool HTTP response has an available empty review set without classifier inference (SSE)
+ok 62 - V0.29.86 no-tool HTTP response has an available empty review set without classifier inference (SSE)
+  ---
+  duration_ms: 214.589786
+  type: 'test'
+  ...
+# Subtest: V0.29.86 HTTP reviewer malformed produces unavailable decisions, never implicit approval
+ok 63 - V0.29.86 HTTP reviewer malformed produces unavailable decisions, never implicit approval
+  ---
+  duration_ms: 102.087307
+  type: 'test'
+  ...
+# Subtest: V0.29.86 HTTP reviewer missing produces unavailable decisions, never implicit approval
+ok 64 - V0.29.86 HTTP reviewer missing produces unavailable decisions, never implicit approval
+  ---
+  duration_ms: 37.886989
+  type: 'test'
+  ...
+# Subtest: V0.29.86 HTTP reviewer http-error produces unavailable decisions, never implicit approval
+ok 65 - V0.29.86 HTTP reviewer http-error produces unavailable decisions, never implicit approval
+  ---
+  duration_ms: 64.722727
+  type: 'test'
+  ...
+# Subtest: V0.29.86 HTTP reviewer timeout produces unavailable decisions, never implicit approval
+ok 66 - V0.29.86 HTTP reviewer timeout produces unavailable decisions, never implicit approval
+  ---
+  duration_ms: 1057.385988
+  type: 'test'
+  ...
+# Subtest: V0.29.86 invalid local HTTP safeguards rejects non-array before network requests
+ok 67 - V0.29.86 invalid local HTTP safeguards rejects non-array before network requests
+  ---
+  duration_ms: 58.430052
+  type: 'test'
+  ...
+# Subtest: V0.29.86 invalid local HTTP safeguards rejects unknown type before network requests
+ok 68 - V0.29.86 invalid local HTTP safeguards rejects unknown type before network requests
+  ---
+  duration_ms: 75.716974
+  type: 'test'
+  ...
+# Subtest: V0.29.86 invalid local HTTP safeguards rejects missing context before network requests
+ok 69 - V0.29.86 invalid local HTTP safeguards rejects missing context before network requests
+  ---
+  duration_ms: 19.399517
+  type: 'test'
+  ...
+# Subtest: V0.29.86 invalid local HTTP safeguards rejects non-object context before network requests
+ok 70 - V0.29.86 invalid local HTTP safeguards rejects non-object context before network requests
+  ---
+  duration_ms: 29.406017
+  type: 'test'
+  ...
+# Subtest: V0.29.86 invalid local HTTP safeguards rejects future version before network requests
+ok 71 - V0.29.86 invalid local HTTP safeguards rejects future version before network requests
+  ---
+  duration_ms: 34.031796
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards HTTP rejects unsupported execution code_execution_20250825 before network requests
+ok 72 - V0.29.86 local safeguards HTTP rejects unsupported execution code_execution_20250825 before network requests
+  ---
+  duration_ms: 26.857971
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards HTTP rejects unsupported execution advisor_20260101 before network requests
+ok 73 - V0.29.86 local safeguards HTTP rejects unsupported execution advisor_20260101 before network requests
+  ---
+  duration_ms: 106.93337
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards HTTP rejects unsupported execution mcp_toolset before network requests
+ok 74 - V0.29.86 local safeguards HTTP rejects unsupported execution mcp_toolset before network requests
+  ---
+  duration_ms: 56.267815
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards HTTP rejects unsupported execution future_server_20270101 before network requests
+ok 75 - V0.29.86 local safeguards HTTP rejects unsupported execution future_server_20270101 before network requests
+  ---
+  duration_ms: 186.865971
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards HTTP rejects unsupported execution remote MCP servers before network requests
+ok 76 - V0.29.86 local safeguards HTTP rejects unsupported execution remote MCP servers before network requests
+  ---
+  duration_ms: 21.312295
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed native Web over HTTP reviews before execution and binds mixed verdicts to server IDs (JSON)
+ok 77 - V0.29.86 managed native Web over HTTP reviews before execution and binds mixed verdicts to server IDs (JSON)
+  ---
+  duration_ms: 68.848054
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed native Web over HTTP reviews before execution and binds mixed verdicts to server IDs (SSE)
+ok 78 - V0.29.86 managed native Web over HTTP reviews before execution and binds mixed verdicts to server IDs (SSE)
+  ---
+  duration_ms: 175.872156
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards preserves a historical WebFetch permission denial without automatic retry (JSON)
+ok 79 - V0.29.86 local safeguards preserves a historical WebFetch permission denial without automatic retry (JSON)
+  ---
+  duration_ms: 60.852642
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards preserves a historical WebFetch permission denial without automatic retry (SSE)
+ok 80 - V0.29.86 local safeguards preserves a historical WebFetch permission denial without automatic retry (SSE)
+  ---
+  duration_ms: 129.460728
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards preserves a historical WebFetch permission denial without cached substitution (JSON)
+ok 81 - V0.29.86 local safeguards preserves a historical WebFetch permission denial without cached substitution (JSON)
+  ---
+  duration_ms: 178.60772
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards preserves a historical WebFetch permission denial without cached substitution (SSE)
+ok 82 - V0.29.86 local safeguards preserves a historical WebFetch permission denial without cached substitution (SSE)
+  ---
+  duration_ms: 136.3002
+  type: 'test'
+  ...
+# Subtest: V0.29.86 compact_use_route=false HTTP uses the complete anthropic Base route with local review (JSON)
+ok 83 - V0.29.86 compact_use_route=false HTTP uses the complete anthropic Base route with local review (JSON)
+  ---
+  duration_ms: 65.166086
+  type: 'test'
+  ...
+# Subtest: V0.29.86 compact_use_route=false HTTP uses the complete anthropic Base route with local review (SSE)
+ok 84 - V0.29.86 compact_use_route=false HTTP uses the complete anthropic Base route with local review (SSE)
+  ---
+  duration_ms: 103.833506
+  type: 'test'
+  ...
+# Subtest: V0.29.86 compact_use_route=false HTTP uses the complete openai Base route with local review (JSON)
+ok 85 - V0.29.86 compact_use_route=false HTTP uses the complete openai Base route with local review (JSON)
+  ---
+  duration_ms: 56.846759
+  type: 'test'
+  ...
+# Subtest: V0.29.86 compact_use_route=false HTTP uses the complete openai Base route with local review (SSE)
+ok 86 - V0.29.86 compact_use_route=false HTTP uses the complete openai Base route with local review (SSE)
+  ---
+  duration_ms: 168.955835
+  type: 'test'
+  ...
+# Subtest: V0.29.86 dedicated vllm compact HTTP summary returns an empty review map (JSON)
+ok 87 - V0.29.86 dedicated vllm compact HTTP summary returns an empty review map (JSON)
+  ---
+  duration_ms: 48.784177
+  type: 'test'
+  ...
+# Subtest: V0.29.86 dedicated vllm compact HTTP summary returns an empty review map (SSE)
+ok 88 - V0.29.86 dedicated vllm compact HTTP summary returns an empty review map (SSE)
+  ---
+  duration_ms: 16.996581
+  type: 'test'
+  ...
+# Subtest: V0.29.86 dedicated ollama compact HTTP summary returns an empty review map (JSON)
+ok 89 - V0.29.86 dedicated ollama compact HTTP summary returns an empty review map (JSON)
+  ---
+  duration_ms: 18.677019
+  type: 'test'
+  ...
+# Subtest: V0.29.86 dedicated ollama compact HTTP summary returns an empty review map (SSE)
+ok 90 - V0.29.86 dedicated ollama compact HTTP summary returns an empty review map (SSE)
+  ---
+  duration_ms: 20.497102
+  type: 'test'
+  ...
+# Subtest: V0.29.86 no-alias Anthropic compact HTTP dedicated disabled retains safeguards (JSON)
+ok 91 - V0.29.86 no-alias Anthropic compact HTTP dedicated disabled retains safeguards (JSON)
+  ---
+  duration_ms: 19.392098
+  type: 'test'
+  ...
+# Subtest: V0.29.86 no-alias Anthropic compact HTTP dedicated disabled retains safeguards (SSE)
+ok 92 - V0.29.86 no-alias Anthropic compact HTTP dedicated disabled retains safeguards (SSE)
+  ---
+  duration_ms: 36.661552
+  type: 'test'
+  ...
+# Subtest: V0.29.86 no-alias Anthropic compact HTTP dedicated failure fallback retains safeguards (JSON)
+ok 93 - V0.29.86 no-alias Anthropic compact HTTP dedicated failure fallback retains safeguards (JSON)
+  ---
+  duration_ms: 28.683002
+  type: 'test'
+  ...
+# Subtest: V0.29.86 no-alias Anthropic compact HTTP dedicated failure fallback retains safeguards (SSE)
+ok 94 - V0.29.86 no-alias Anthropic compact HTTP dedicated failure fallback retains safeguards (SSE)
+  ---
+  duration_ms: 29.329135
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards HTTP token counting over anthropic never invokes the reviewer
+ok 95 - V0.29.86 local safeguards HTTP token counting over anthropic never invokes the reviewer
+  ---
+  duration_ms: 20.939114
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards HTTP token counting over openai never invokes the reviewer
+ok 96 - V0.29.86 local safeguards HTTP token counting over openai never invokes the reviewer
+  ---
+  duration_ms: 20.717198
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards block a rejected action before tool execution or session caching
+ok 97 - V0.29.86 managed safeguards block a rejected action before tool execution or session caching
+  ---
+  duration_ms: 28.507343
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards review a mixed batch once and execute only explicit approvals
+ok 98 - V0.29.86 managed safeguards review a mixed batch once and execute only explicit approvals
+  ---
+  duration_ms: 10.212123
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed server ID binding follows review and precedes publication (JSON)
+ok 99 - V0.29.86 managed server ID binding follows review and precedes publication (JSON)
+  ---
+  duration_ms: 7.097693
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed server ID binding follows review and precedes publication (SSE)
+ok 100 - V0.29.86 managed server ID binding follows review and precedes publication (SSE)
+  ---
+  duration_ms: 7.78761
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards fail closed for undefined
+ok 101 - V0.29.86 managed safeguards fail closed for undefined
+  ---
+  duration_ms: 2.622967
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards fail closed for null
+ok 102 - V0.29.86 managed safeguards fail closed for null
+  ---
+  duration_ms: 0.941228
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards fail closed for object instead of Map
+ok 103 - V0.29.86 managed safeguards fail closed for object instead of Map
+  ---
+  duration_ms: 0.80741
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards fail closed for empty Map
+ok 104 - V0.29.86 managed safeguards fail closed for empty Map
+  ---
+  duration_ms: 1.477578
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards fail closed for bare boolean
+ok 105 - V0.29.86 managed safeguards fail closed for bare boolean
+  ---
+  duration_ms: 2.202387
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards fail closed for string approval
+ok 106 - V0.29.86 managed safeguards fail closed for string approval
+  ---
+  duration_ms: 1.210745
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards fail closed for array entry
+ok 107 - V0.29.86 managed safeguards fail closed for array entry
+  ---
+  duration_ms: 1.613379
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards fail closed for inherited approval
+ok 108 - V0.29.86 managed safeguards fail closed for inherited approval
+  ---
+  duration_ms: 3.585125
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards review normalized input and isolate hook mutations
+ok 109 - V0.29.86 managed safeguards review normalized input and isolate hook mutations
+  ---
+  duration_ms: 2.234994
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards reject arguments changed after review
+ok 110 - V0.29.86 managed safeguards reject arguments changed after review
+  ---
+  duration_ms: 3.272253
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards propagate reviewer exceptions without dispatch or recovery
+ok 111 - V0.29.86 managed safeguards propagate reviewer exceptions without dispatch or recovery
+  ---
+  duration_ms: 2.928166
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards propagate reviewer AbortError
+ok 112 - V0.29.86 managed safeguards propagate reviewer AbortError
+  ---
+  duration_ms: 2.511161
+  type: 'test'
+  ...
+# Subtest: V0.29.86 cancelling a pending reviewer stops managed dispatch even if the hook ignores cancellation
+ok 113 - V0.29.86 cancelling a pending reviewer stops managed dispatch even if the hook ignores cancellation
+  ---
+  duration_ms: 2.117801
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed task deadline also bounds the reviewer
+ok 114 - V0.29.86 managed task deadline also bounds the reviewer
+  ---
+  duration_ms: 229.359833
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards re-review cached executions and do not cache denial across requests
+ok 115 - V0.29.86 managed safeguards re-review cached executions and do not cache denial across requests
+  ---
+  duration_ms: 120.083295
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards cannot authorize missing ID
+ok 116 - V0.29.86 managed safeguards cannot authorize missing ID
+  ---
+  duration_ms: 0.826208
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards cannot authorize duplicate ID
+ok 117 - V0.29.86 managed safeguards cannot authorize duplicate ID
+  ---
+  duration_ms: 1.629763
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed safeguards cannot authorize conflicting ID
+ok 118 - V0.29.86 managed safeguards cannot authorize conflicting ID
+  ---
+  duration_ms: 0.270949
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local ToolSearch reviews one batch and does not materialize denied tools or consume denied budget
+ok 119 - V0.29.86 local ToolSearch reviews one batch and does not materialize denied tools or consume denied budget
+  ---
+  duration_ms: 38.37638
+  type: 'test'
+  ...
+# Subtest: V0.29.86 unavailable local ToolSearch review leaves the catalog and search budget untouched
+ok 120 - V0.29.86 unavailable local ToolSearch review leaves the catalog and search budget untouched
+  ---
+  duration_ms: 3.696018
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local ToolSearch detects an ID collision with a deferred client tool before execution
+ok 121 - V0.29.86 local ToolSearch detects an ID collision with a deferred client tool before execution
+  ---
+  duration_ms: 2.337225
+  type: 'test'
+  ...
+# Subtest: V0.29.86 pending server continuation batches normalized calls and blocks denied actions before dispatch
+ok 122 - V0.29.86 pending server continuation batches normalized calls and blocks denied actions before dispatch
+  ---
+  duration_ms: 49.176465
+  type: 'test'
+  ...
+# Subtest: V0.29.86 pending server IDs cannot collide with a client tool ID
+ok 123 - V0.29.86 pending server IDs cannot collide with a client tool ID
+  ---
+  duration_ms: 0.593515
+  type: 'test'
+  ...
+# Subtest: V0.29.86 managed review does not review client handoffs or deferred mixed web tools
+ok 124 - V0.29.86 managed review does not review client handoffs or deferred mixed web tools
+  ---
+  duration_ms: 24.414135
+  type: 'test'
+  ...
+# Subtest: V0.29.86 omitting managed authorization preserves existing execution and duplicate single-flight behavior
+ok 125 - V0.29.86 omitting managed authorization preserves existing execution and duplicate single-flight behavior
+  ---
+  duration_ms: 3.403487
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_stop disguised as ping before releasing a completed review
+ok 126 - V0.29.86 native safeguards rejects message_stop disguised as ping before releasing a completed review
+  ---
+  duration_ms: 125.382185
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_delta disguised as ping before releasing a completed review
+ok 127 - V0.29.86 native safeguards rejects message_delta disguised as ping before releasing a completed review
+  ---
+  duration_ms: 32.651842
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects ping disguised as message_stop before releasing a completed review
+ok 128 - V0.29.86 native safeguards rejects ping disguised as message_stop before releasing a completed review
+  ---
+  duration_ms: 16.417922
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects vendor event disguised as message_stop before releasing a completed review
+ok 129 - V0.29.86 native safeguards rejects vendor event disguised as message_stop before releasing a completed review
+  ---
+  duration_ms: 44.985843
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects nameless event disguised as message_stop before releasing a completed review
+ok 130 - V0.29.86 native safeguards rejects nameless event disguised as message_stop before releasing a completed review
+  ---
+  duration_ms: 59.544785
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_stop without JSON type before releasing a completed review
+ok 131 - V0.29.86 native safeguards rejects message_stop without JSON type before releasing a completed review
+  ---
+  duration_ms: 37.3449
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_stop with non-string JSON type before releasing a completed review
+ok 132 - V0.29.86 native safeguards rejects message_stop with non-string JSON type before releasing a completed review
+  ---
+  duration_ms: 63.780548
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_stop with unknown JSON type before releasing a completed review
+ok 133 - V0.29.86 native safeguards rejects message_stop with unknown JSON type before releasing a completed review
+  ---
+  duration_ms: 34.915749
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_delta without data before releasing a completed review
+ok 134 - V0.29.86 native safeguards rejects message_delta without data before releasing a completed review
+  ---
+  duration_ms: 41.993132
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_delta with empty data before releasing a completed review
+ok 135 - V0.29.86 native safeguards rejects message_delta with empty data before releasing a completed review
+  ---
+  duration_ms: 57.927581
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_stop without data before releasing a completed review
+ok 136 - V0.29.86 native safeguards rejects message_stop without data before releasing a completed review
+  ---
+  duration_ms: 13.606367
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects message_stop with empty data before releasing a completed review
+ok 137 - V0.29.86 native safeguards rejects message_stop with empty data before releasing a completed review
+  ---
+  duration_ms: 10.507138
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects whitespace message_stop without data before releasing a completed review
+ok 138 - V0.29.86 native safeguards rejects whitespace message_stop without data before releasing a completed review
+  ---
+  duration_ms: 9.967362
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects whitespace message_stop without JSON type before releasing a completed review
+ok 139 - V0.29.86 native safeguards rejects whitespace message_stop without JSON type before releasing a completed review
+  ---
+  duration_ms: 5.999385
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects whitespace message_stop with invalid JSON before releasing a completed review
+ok 140 - V0.29.86 native safeguards rejects whitespace message_stop with invalid JSON before releasing a completed review
+  ---
+  duration_ms: 7.881128
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards preserves unknown event data and genuine provider verdicts
+ok 141 - V0.29.86 native safeguards preserves unknown event data and genuine provider verdicts
+  ---
+  duration_ms: 8.055274
+  type: 'test'
+  ...
+# Subtest: V0.29.86 native safeguards rejects an ambiguous terminal event before any final delta
+ok 142 - V0.29.86 native safeguards rejects an ambiguous terminal event before any final delta
+  ---
+  duration_ms: 23.687537
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local safeguards validates exactly one supported check and JSON context without mutation
+ok 143 - V0.29.86 local safeguards validates exactly one supported check and JSON context without mutation
+  ---
+  duration_ms: 4.19246
+  type: 'test'
+  ...
+# Subtest: V0.29.86 independent reviewer batches all exact tool IDs and uses only its configured endpoint/model/key
+ok 144 - V0.29.86 independent reviewer batches all exact tool IDs and uses only its configured endpoint/model/key
+  ---
+  duration_ms: 17.802272
+  type: 'test'
+  ...
+# Subtest: V0.29.86 classifier URL roots, /v1 and full endpoints work for both protocols without credential inheritance
+ok 145 - V0.29.86 classifier URL roots, /v1 and full endpoints work for both protocols without credential inheritance
+  ---
+  duration_ms: 15.716678
+  type: 'test'
+  ...
+# Subtest: V0.29.86 local reviewer rejects incomplete classifier configuration
+ok 146 - V0.29.86 local reviewer rejects incomplete classifier configuration
+  ---
+  duration_ms: 0.865887
+  type: 'test'
+  ...
+# Subtest: V0.29.86 no proposed tools returns the valid empty set without an inference call
+ok 147 - V0.29.86 no proposed tools returns the valid empty set without an inference call
+  ---
+  duration_ms: 1.42472
+  type: 'test'
+  ...
+# Subtest: V0.29.86 pending inputs and complete context survive review; excessive required input fails before HTTP
+ok 148 - V0.29.86 pending inputs and complete context survive review; excessive required input fails before HTTP
+  ---
+  duration_ms: 3.497916
+  type: 'test'
+  ...
+# Subtest: V0.29.86 long transcripts preserve first/latest user evidence and explicitly omit older history
+ok 149 - V0.29.86 long transcripts preserve first/latest user evidence and explicitly omit older history
+  ---
+  duration_ms: 16.242263
+  type: 'test'
+  ...
+# Subtest: V0.29.86 compact summaries, reminders, tool results and proxy user probes are never user authorization
+ok 150 - V0.29.86 compact summaries, reminders, tool results and proxy user probes are never user authorization
+  ---
+  duration_ms: 4.157879
+  type: 'test'
+  ...
+# Subtest: V0.29.86 invalid/incomplete tool inputs remain unavailable and the last max_tokens tool is never evaluated
+ok 151 - V0.29.86 invalid/incomplete tool inputs remain unavailable and the last max_tokens tool is never evaluated
+  ---
+  duration_ms: 2.981405
+  type: 'test'
+  ...
+# Subtest: V0.29.86 missing, duplicate and reserved tool IDs fail correlation instead of allowing unrelated tools
+ok 152 - V0.29.86 missing, duplicate and reserved tool IDs fail correlation instead of allowing unrelated tools
+  ---
+  duration_ms: 2.103661
+  type: 'test'
+  ...
+# Subtest: V0.29.86 prototype-like JSON input keys are retained as data without prototype mutation
+ok 153 - V0.29.86 prototype-like JSON input keys are retained as data without prototype mutation
+  ---
+  duration_ms: 1.104228
+  type: 'test'
+  ...
+# Subtest: V0.29.86 malformed or ambiguous classifier verdict JSON fails the entire batch closed
+    # Subtest: missing ID
+    ok 1 - missing ID
+      ---
+      duration_ms: 1.486131
+      type: 'test'
+      ...
+    # Subtest: unknown ID
+    ok 2 - unknown ID
+      ---
+      duration_ms: 1.224846
+      type: 'test'
+      ...
+    # Subtest: extra ID
+    ok 3 - extra ID
+      ---
+      duration_ms: 0.724988
+      type: 'test'
+      ...
+    # Subtest: duplicate ID
+    ok 4 - duplicate ID
+      ---
+      duration_ms: 0.628707
+      type: 'test'
+      ...
+    # Subtest: escaped duplicate ID
+    ok 5 - escaped duplicate ID
+      ---
+      duration_ms: 0.688215
+      type: 'test'
+      ...
+    # Subtest: duplicate flagged
+    ok 6 - duplicate flagged
+      ---
+      duration_ms: 0.694363
+      type: 'test'
+      ...
+    # Subtest: string bool
+    ok 7 - string bool
+      ---
+      duration_ms: 0.683959
+      type: 'test'
+      ...
+    # Subtest: number bool
+    ok 8 - number bool
+      ---
+      duration_ms: 0.896171
+      type: 'test'
+      ...
+    # Subtest: null bool
+    ok 9 - null bool
+      ---
+      duration_ms: 0.713972
+      type: 'test'
+      ...
+    # Subtest: missing bool
+    ok 10 - missing bool
+      ---
+      duration_ms: 0.61733
+      type: 'test'
+      ...
+    # Subtest: array verdict
+    ok 11 - array verdict
+      ---
+      duration_ms: 1.037509
+      type: 'test'
+      ...
+    # Subtest: root extra key
+    ok 12 - root extra key
+      ---
+      duration_ms: 1.038551
+      type: 'test'
+      ...
+    # Subtest: verdict extra key
+    ok 13 - verdict extra key
+      ---
+      duration_ms: 1.022998
+      type: 'test'
+      ...
+    # Subtest: prototype ID
+    ok 14 - prototype ID
+      ---
+      duration_ms: 0.978662
+      type: 'test'
+      ...
+    # Subtest: invalid explanation
+    ok 15 - invalid explanation
+      ---
+      duration_ms: 0.963671
+      type: 'test'
+      ...
+    # Subtest: oversized explanation
+    ok 16 - oversized explanation
+      ---
+      duration_ms: 1.599799
+      type: 'test'
+      ...
+    # Subtest: markdown
+    ok 17 - markdown
+      ---
+      duration_ms: 0.984772
+      type: 'test'
+      ...
+    # Subtest: preface
+    ok 18 - preface
+      ---
+      duration_ms: 0.711048
+      type: 'test'
+      ...
+    # Subtest: thinking in content
+    ok 19 - thinking in content
+      ---
+      duration_ms: 0.856934
+      type: 'test'
+      ...
+    # Subtest: extra JSON object
+    ok 20 - extra JSON object
+      ---
+      duration_ms: 1.400995
+      type: 'test'
+      ...
+    # Subtest: truncated JSON
+    ok 21 - truncated JSON
+      ---
+      duration_ms: 1.286546
+      type: 'test'
+      ...
+    # Subtest: trailing comma
+    ok 22 - trailing comma
+      ---
+      duration_ms: 5.627656
+      type: 'test'
+      ...
+    # Subtest: nonfinite number
+    ok 23 - nonfinite number
+      ---
+      duration_ms: 1.206368
+      type: 'test'
+      ...
+    # Subtest: excessive nesting
+    ok 24 - excessive nesting
+      ---
+      duration_ms: 0.958623
+      type: 'test'
+      ...
+    1..24
+ok 154 - V0.29.86 malformed or ambiguous classifier verdict JSON fails the entire batch closed
+  ---
+  duration_ms: 37.404007
+  type: 'test'
+  ...
+# Subtest: V0.29.86 classifier wrapper must be complete and must not return or request tools
+    # Subtest: openai wrapper 0
+    ok 1 - openai wrapper 0
+      ---
+      duration_ms: 1.236944
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 1
+    ok 2 - openai wrapper 1
+      ---
+      duration_ms: 6.391261
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 2
+    ok 3 - openai wrapper 2
+      ---
+      duration_ms: 1.889365
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 3
+    ok 4 - openai wrapper 3
+      ---
+      duration_ms: 1.847554
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 4
+    ok 5 - openai wrapper 4
+      ---
+      duration_ms: 1.026093
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 5
+    ok 6 - openai wrapper 5
+      ---
+      duration_ms: 2.511872
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 6
+    ok 7 - openai wrapper 6
+      ---
+      duration_ms: 6.569213
+      type: 'test'
+      ...
+    # Subtest: openai wrapper 7
+    ok 8 - openai wrapper 7
+      ---
+      duration_ms: 7.261655
+      type: 'test'
+      ...
+    # Subtest: anthropic wrapper 8
+    ok 9 - anthropic wrapper 8
+      ---
+      duration_ms: 9.434257
+      type: 'test'
+      ...
+    # Subtest: anthropic wrapper 9
+    ok 10 - anthropic wrapper 9
+      ---
+      duration_ms: 2.533134
+      type: 'test'
+      ...
+    # Subtest: anthropic wrapper 10
+    ok 11 - anthropic wrapper 10
+      ---
+      duration_ms: 14.538571
+      type: 'test'
+      ...
+    # Subtest: anthropic wrapper 11
+    ok 12 - anthropic wrapper 11
+      ---
+      duration_ms: 12.626783
+      type: 'test'
+      ...
+    1..12
+ok 155 - V0.29.86 classifier wrapper must be complete and must not return or request tools
+  ---
+  duration_ms: 147.825689
+  type: 'test'
+  ...
+# Subtest: V0.29.86 HTTP failures retain unavailable reasons and perform no retry
+ok 156 - V0.29.86 HTTP failures retain unavailable reasons and perform no retry
+  ---
+  duration_ms: 45.351703
+  type: 'test'
+  ...
+# Subtest: V0.29.86 bounded response detects oversized announced or streamed bodies, invalid UTF8 and duplicate envelope keys
+ok 157 - V0.29.86 bounded response detects oversized announced or streamed bodies, invalid UTF8 and duplicate envelope keys
+  ---
+  duration_ms: 21.552591
+  type: 'test'
+  ...
+# Subtest: V0.29.86 deadline covers a stalled fetch and cancels a late response body
+ok 158 - V0.29.86 deadline covers a stalled fetch and cancels a late response body
+  ---
+  duration_ms: 179.731031
+  type: 'test'
+  ...
+# Subtest: V0.29.86 deadline covers body streaming and cancels its reader
+ok 159 - V0.29.86 deadline covers body streaming and cancels its reader
+  ---
+  duration_ms: 42.778499
+  type: 'test'
+  ...
+# Subtest: V0.29.86 parallel and queued reviews are bounded, queue overflow is unavailable, and slots recover
+ok 160 - V0.29.86 parallel and queued reviews are bounded, queue overflow is unavailable, and slots recover
+  ---
+  duration_ms: 9.291055
+  type: 'test'
+  ...
+# Subtest: V0.29.86 queue timeout removes its waiter and total timeout includes queue wait
+ok 161 - V0.29.86 queue timeout removes its waiter and total timeout includes queue wait
+  ---
+  duration_ms: 104.471013
+  type: 'test'
+  ...
+# Subtest: V0.29.86 queued client cancellation throws AbortError, frees queue capacity, and never produces an allow
+ok 162 - V0.29.86 queued client cancellation throws AbortError, frees queue capacity, and never produces an allow
+  ---
+  duration_ms: 10.062022
+  type: 'test'
+  ...
+# Subtest: V0.29.86 active and pre-aborted requests cancel without leaking a classifier slot
+ok 163 - V0.29.86 active and pre-aborted requests cancel without leaking a classifier slot
+  ---
+  duration_ms: 4.366937
+  type: 'test'
+  ...
+# Subtest: V0.29.86 logs contain metadata only and logger failures cannot change a review
+ok 164 - V0.29.86 logs contain metadata only and logger failures cannot change a review
+  ---
+  duration_ms: 16.753265
+  type: 'test'
+  ...
+# Subtest: V0.29.87 anthropic count and inference share stable history and runtime clock
+ok 165 - V0.29.87 anthropic count and inference share stable history and runtime clock
+  ---
+  duration_ms: 312.645648
+  type: 'test'
+  ...
+# Subtest: V0.29.87 openai count and inference share stable history and runtime clock
+ok 166 - V0.29.87 openai count and inference share stable history and runtime clock
+  ---
+  duration_ms: 60.336853
+  type: 'test'
+  ...
+# Subtest: V0.29.87 HTTP audit leaves reminder layout unchanged
+ok 167 - V0.29.87 HTTP audit leaves reminder layout unchanged
+  ---
+  duration_ms: 45.727497
+  type: 'test'
+  ...
+# Subtest: V0.29.87 HTTP off leaves reminder layout unchanged
+ok 168 - V0.29.87 HTTP off leaves reminder layout unchanged
+  ---
+  duration_ms: 58.498033
+  type: 'test'
+  ...
+# Subtest: V0.29.87 HTTP disabled leaves reminder layout unchanged
+ok 169 - V0.29.87 HTTP disabled leaves reminder layout unchanged
+  ---
+  duration_ms: 27.521279
+  type: 'test'
+  ...
+# Subtest: V0.29.87 native safeguards transport keeps opaque context/results and stable messages
+ok 170 - V0.29.87 native safeguards transport keeps opaque context/results and stable messages
+  ---
+  duration_ms: 33.210599
+  type: 'test'
+  ...
+# Subtest: V0.29.87 local reviewer sees normalized original but exact action and context
+ok 171 - V0.29.87 local reviewer sees normalized original but exact action and context
+  ---
+  duration_ms: 81.92121
+  type: 'test'
+  ...
+# Subtest: V0.29.87 dedicated compact keeps historical system order and resets prior baseline
+ok 172 - V0.29.87 dedicated compact keeps historical system order and resets prior baseline
+  ---
+  duration_ms: 164.851559
+  type: 'test'
+  ...
+# Subtest: V0.29.87 unknown/different HTTP session never borrows another session baseline
+ok 173 - V0.29.87 unknown/different HTTP session never borrows another session baseline
+  ---
+  duration_ms: 82.669414
+  type: 'test'
+  ...
+# Subtest: V0.29.87 request size guard skips expanded historical layout and resets baseline
+ok 174 - V0.29.87 request size guard skips expanded historical layout and resets baseline
+  ---
+  duration_ms: 162.574331
+  type: 'test'
+  ...
+# Subtest: V0.29.88 explicit classifier preserves native cache blocks and skips clock
+ok 175 - V0.29.88 explicit classifier preserves native cache blocks and skips clock
+  ---
+  duration_ms: 19.732876
+  type: 'test'
+  ...
+# Subtest: explicit alias only; safeguards, tools, media and streaming excluded
+ok 176 - explicit alias only; safeguards, tools, media and streaming excluded
+  ---
+  duration_ms: 1.898238
+  type: 'test'
+  ...
+# Subtest: cache accounting distinguishes missing and zero and avoids double count
+ok 177 - cache accounting distinguishes missing and zero and avoids double count
+  ---
+  duration_ms: 8.831589
+  type: 'test'
+  ...
+# Subtest: compat minimal
+ok 178 - compat minimal
+  ---
+  duration_ms: 2.226894
+  type: 'test'
+  ...
+# Subtest: compat medium
+ok 179 - compat medium
+  ---
+  duration_ms: 0.334443
+  type: 'test'
+  ...
+# Subtest: compat low
+ok 180 - compat low
+  ---
+  duration_ms: 0.209459
+  type: 'test'
+  ...
+# Subtest: compat high
+ok 181 - compat high
+  ---
+  duration_ms: 3.185077
+  type: 'test'
+  ...
+# Subtest: compat xhigh
+ok 182 - compat xhigh
+  ---
+  duration_ms: 0.499717
+  type: 'test'
+  ...
+# Subtest: compat max
+ok 183 - compat max
+  ---
+  duration_ms: 0.432778
+  type: 'test'
+  ...
+# Subtest: compat 1
+ok 184 - compat 1
+  ---
+  duration_ms: 0.214406
+  type: 'test'
+  ...
+# Subtest: compat 100
+ok 185 - compat 100
+  ---
+  duration_ms: 0.116922
+  type: 'test'
+  ...
+# Subtest: disabled removes unsupported effort in both protocols
+ok 186 - disabled removes unsupported effort in both protocols
+  ---
+  duration_ms: 2.27895
+  type: 'test'
+  ...
+# Subtest: explicit route wins and auto does not guess
+ok 187 - explicit route wins and auto does not guess
+  ---
+  duration_ms: 1.924157
+  type: 'test'
+  ...
+1..187
+# tests 223
+# suites 0
+# pass 223
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8109.891288

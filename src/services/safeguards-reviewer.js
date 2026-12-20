@@ -328,12 +328,22 @@ function transcriptFor(messages, runtimeMessages, settings, budget) {
   return render();
 }
 
+// JSON object order is not evidence; arrays and all values remain untouched.
+function stableContext(value) {
+  if (Array.isArray(value)) return value.map(stableContext);
+  if (!isRecord(value)) return value;
+  const out = Object.create(null);
+  for (const key of Object.keys(value).sort()) out[key] = stableContext(value[key]);
+  return out;
+}
+
 function makeBody(request, context, tools, runtimeMessages, settings) {
-  const environment = visitJson(context, { copy: true, limit: settings.maxInputChars });
+  const environment = stableContext(visitJson(context, { copy: true, limit: settings.maxInputChars }));
   const pending = tools.map(({ id, name, input }) => ({ id, name, input }));
   const evidence = { environment, transcript: {}, pending_tool_calls: pending };
   const minimum = POLICY.length + JSON.stringify(evidence).length;
   if (minimum > settings.maxInputChars) throw new ReviewFailure('input_too_long', 'input_limit');
+  // Prefer a fixed transcript budget whenever it fits; never discard evidence merely to preserve cache.
   const budget = Math.min(settings.transcriptCharBudget, settings.maxInputChars - minimum + 2);
   evidence.transcript = transcriptFor(request.messages, runtimeMessages, settings, budget);
   const content = JSON.stringify(evidence);
@@ -343,7 +353,7 @@ function makeBody(request, context, tools, runtimeMessages, settings) {
       messages: [{ role: 'user', content }] }
     : { model: settings.model, max_tokens: settings.maxTokens, stream: false,
       messages: [{ role: 'system', content: POLICY }, { role: 'user', content }] };
-  return { body: JSON.stringify(body), promptChars: POLICY.length + content.length };
+  return { body: JSON.stringify(body), promptChars: POLICY.length + content.length, transcriptBudget: budget, budgetConstrained: budget < settings.transcriptCharBudget };
 }
 
 // JSON.parse discards duplicate keys. A reviewer response with two conflicting
@@ -607,14 +617,14 @@ export function createLocalSafeguardsReviewer(settings, { fetchImpl = globalThis
       if (!tools.length) return done(resultsFor(tools));
       const complete = tools.filter(tool => !tool.failure);
       if (!complete.length) return done(resultsFor(tools));
-      const { body, promptChars } = makeBody(request, entry.classifier_context, complete, runtimeMessages, config);
+      const { body, promptChars, transcriptBudget, budgetConstrained } = makeBody(request, entry.classifier_context, complete, runtimeMessages, config);
       check();
       queueStartedAt = Date.now();
       release = await acquire(controller.signal, onEvent);
       queueWaitMs = Math.max(0, Date.now() - queueStartedAt);
       check();
       emit(onEvent, 'safeguards_local_review_started', {
-        tool_count: complete.length, prompt_chars: promptChars, protocol: config.protocol, queue_wait_ms: queueWaitMs,
+        tool_count: complete.length, prompt_chars: promptChars, transcript_budget: transcriptBudget, transcript_budget_constrained: budgetConstrained, protocol: config.protocol, queue_wait_ms: queueWaitMs,
       });
       const headers = { 'content-type': 'application/json', accept: 'application/json', 'accept-encoding': 'identity' };
       if (config.protocol === 'anthropic') {

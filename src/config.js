@@ -341,6 +341,7 @@ export function loadConfig(env = process.env) {
     vllmBaseVisionEnabled,
     visionNativePassthrough,
     visionOrchestrationMode,
+    reasoningCompatMode: enumValue(env.REASONING_COMPAT_MODE, 'auto', 'REASONING_COMPAT_MODE', ['auto', 'passthrough', 'deepseek_v41']),
     classifierAliases: String(env.CLASSIFIER_MODEL_ALIASES || '').split(',').map(x => x.trim()).filter(Boolean),
     prefixStabilizationEnabled: booleanValue(env.PREFIX_STABILIZATION_ENABLED, true, 'PREFIX_STABILIZATION_ENABLED'),
     prefixStabilizationMode: enumValue(env.PREFIX_STABILIZATION_MODE, 'safe', 'PREFIX_STABILIZATION_MODE', ['off', 'audit', 'safe']),
