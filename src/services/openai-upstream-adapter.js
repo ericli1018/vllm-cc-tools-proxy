@@ -52,13 +52,10 @@ function reasoningOf(value) {
 
 export function toOpenAIRequest(request, options = {}) {
   const messages = [];
-  // Claude Code (and managed continuations) can also place system messages
-  // inside the message history. Keep all system guidance, but present it as
-  // one leading system turn for OpenAI-compatible chat templates.
-  const systemTexts = [];
+  // Preserve chronological system guidance; never hoist late instructions.
   if (request.system) {
     const text = textOf(request.system);
-    if (text) systemTexts.push(text);
+    if (text) messages.push({ role: 'system', content: text });
   }
   for (const msg of request.messages || []) {
     const blocks = typeof msg.content === 'string' ? [{ type: 'text', text: msg.content }] : (msg.content || []);
@@ -68,7 +65,7 @@ export function toOpenAIRequest(request, options = {}) {
         throw new HttpError(400, 'OpenAI upstream requires text-only system messages.', { code: 'unsupported_content' });
       }
       const text = blocks.map(block => block.text).join('\n');
-      if (text) systemTexts.push(text);
+      if (text) messages.push({ role: 'system', content: text });
     } else if (msg.role === 'assistant') {
       if (blocks.some(x => ['server_tool_use', 'tool_search_tool_result'].includes(x?.type))) {
         throw new HttpError(400, 'Tool Search history must be validated and materialized before OpenAI conversion.', { code: 'tool_reference_unconverted' });
@@ -110,7 +107,6 @@ export function toOpenAIRequest(request, options = {}) {
       if (toolVisuals.length) messages.push({ role: 'user', content: toolVisuals });
     } else throw new HttpError(400, `Unsupported message role: ${msg.role}`, { code: 'unsupported_role' });
   }
-  if (systemTexts.length) messages.unshift({ role: 'system', content: systemTexts.join('\n\n') });
   const out = { model: request.model, messages, stream: Boolean(request.stream) };
   if (request.max_tokens != null) out.max_tokens = request.max_tokens;
   if (request.temperature != null) out.temperature = request.temperature;

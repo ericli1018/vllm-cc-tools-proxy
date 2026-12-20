@@ -34,6 +34,67 @@ function strictIntValue(value, fallback, name, { min = 0, max = Number.MAX_SAFE_
   return parsed;
 }
 
+// Review limits must never silently recover from an explicitly invalid value.
+// In particular, an empty environment value is different from an unset one.
+function safeguardsIntValue(value, fallback, name, max) {
+  if (value === undefined) return fallback;
+  const text = String(value).trim();
+  const parsed = Number(text);
+  if (!/^\d+$/.test(text) || !Number.isSafeInteger(parsed) || parsed < 1 || parsed > max) {
+    throw new Error(`${name} must be an integer between 1 and ${max}`);
+  }
+  return parsed;
+}
+
+function safeguardsReviewUrl(value, required) {
+  const name = 'SAFEGUARDS_REVIEW_URL';
+  const candidate = String(value ?? '').trim();
+  if (!candidate) {
+    if (required) throw new Error(`${name} is required when SAFEGUARDS_MODE=local`);
+    return '';
+  }
+  // URL() accepts some whitespace and backslash forms by repairing them. A
+  // reviewer destination must instead be explicit and free of embedded keys.
+  if (!/^https?:\/\/[^/?#]/i.test(candidate) || /[\s\u0000-\u001f\u007f\\]/u.test(candidate)) {
+    throw new Error(`${name} must be a valid absolute http(s) URL`);
+  }
+  let url;
+  try { url = new URL(candidate); } catch { throw new Error(`${name} must be a valid absolute http(s) URL`); }
+  const authority = candidate.slice(candidate.indexOf('://') + 3).split('/')[0];
+  if (url.username || url.password || authority.includes('@') || candidate.includes('?') || candidate.includes('#')) {
+    throw new Error(`${name} must not contain userinfo, a query, or a fragment; use SAFEGUARDS_REVIEW_API_KEY for authentication`);
+  }
+  // Keep the configured service root, /v1, or full endpoint. The reviewer uses
+  // buildUpstreamUrl to select the endpoint for its explicitly chosen protocol.
+  return candidate;
+}
+
+function loadSafeguardsSettings(env) {
+  const mode = enumValue(env.SAFEGUARDS_MODE, 'passthrough', 'SAFEGUARDS_MODE', ['passthrough', 'local']);
+  const protocol = enumValue(env.SAFEGUARDS_REVIEW_PROTOCOL, 'openai', 'SAFEGUARDS_REVIEW_PROTOCOL', ['openai', 'anthropic']);
+  const url = safeguardsReviewUrl(env.SAFEGUARDS_REVIEW_URL, mode === 'local');
+  const model = String(env.SAFEGUARDS_REVIEW_MODEL ?? '').trim();
+  if (mode === 'local' && !model) throw new Error('SAFEGUARDS_REVIEW_MODEL is required when SAFEGUARDS_MODE=local');
+  return Object.freeze({
+    mode,
+    url,
+    model,
+    protocol,
+    // The reviewer is a separate credential boundary, even on the same host.
+    apiKey: env.SAFEGUARDS_REVIEW_API_KEY ?? '',
+    timeoutMs: safeguardsIntValue(env.SAFEGUARDS_REVIEW_TIMEOUT_MS, 30000, 'SAFEGUARDS_REVIEW_TIMEOUT_MS', 300000),
+    maxTokens: safeguardsIntValue(env.SAFEGUARDS_REVIEW_MAX_TOKENS, 2048, 'SAFEGUARDS_REVIEW_MAX_TOKENS', 32768),
+    maxConcurrent: safeguardsIntValue(env.SAFEGUARDS_REVIEW_MAX_CONCURRENT, 2, 'SAFEGUARDS_REVIEW_MAX_CONCURRENT', 64),
+    maxQueue: safeguardsIntValue(env.SAFEGUARDS_REVIEW_MAX_QUEUE, 32, 'SAFEGUARDS_REVIEW_MAX_QUEUE', 1024),
+    queueTimeoutMs: safeguardsIntValue(env.SAFEGUARDS_REVIEW_QUEUE_TIMEOUT_MS, 10000, 'SAFEGUARDS_REVIEW_QUEUE_TIMEOUT_MS', 300000),
+    maxInputChars: safeguardsIntValue(env.SAFEGUARDS_REVIEW_MAX_INPUT_CHARS, 131072, 'SAFEGUARDS_REVIEW_MAX_INPUT_CHARS', 1048576),
+    maxResponseBytes: safeguardsIntValue(env.SAFEGUARDS_REVIEW_MAX_RESPONSE_BYTES, 65536, 'SAFEGUARDS_REVIEW_MAX_RESPONSE_BYTES', 1048576),
+    transcriptCharBudget: safeguardsIntValue(env.SAFEGUARDS_REVIEW_TRANSCRIPT_CHAR_BUDGET, 24000, 'SAFEGUARDS_REVIEW_TRANSCRIPT_CHAR_BUDGET', 262144),
+    transcriptEntryCharLimit: safeguardsIntValue(env.SAFEGUARDS_REVIEW_TRANSCRIPT_ENTRY_CHAR_LIMIT, 2000, 'SAFEGUARDS_REVIEW_TRANSCRIPT_ENTRY_CHAR_LIMIT', 65536),
+    toolResultCharLimit: safeguardsIntValue(env.SAFEGUARDS_REVIEW_TOOL_RESULT_CHAR_LIMIT, 500, 'SAFEGUARDS_REVIEW_TOOL_RESULT_CHAR_LIMIT', 65536),
+  });
+}
+
 function optionalTimeoutValue(value, name, { min = 60000, max = 3600000 } = {}) {
   if (value === undefined || value === '' || String(value).trim() === '0') return 0;
   const parsed = Number.parseInt(value, 10);
@@ -147,6 +208,7 @@ export function loadConfig(env = process.env) {
   const vllmBaseApiProtocol = enumValue(env.VLLM_BASE_API_PROTOCOL, 'anthropic', 'VLLM_BASE_API_PROTOCOL', ['anthropic', 'openai']);
   const vllmBaseModel = String(env.VLLM_BASE_MODEL || '').trim();
   const vllmBaseResponseMode = enumValue(env.VLLM_BASE_RESPONSE_MODE, 'auto', 'VLLM_BASE_RESPONSE_MODE', ['auto', 'streaming', 'buffered']);
+  const safeguards = loadSafeguardsSettings(env);
   const vllmBaseVisionEnabled = booleanValue(env.VLLM_BASE_VISION_ENABLED, false, 'VLLM_BASE_VISION_ENABLED');
   const visionNativePassthrough = booleanValue(env.VISION_NATIVE_PASSTHROUGH, false, 'VISION_NATIVE_PASSTHROUGH');
   const visionOrchestrationMode = enumValue(env.VISION_ORCHESTRATION_MODE, 'legacy', 'VISION_ORCHESTRATION_MODE', ['legacy', 'directed']);
@@ -279,6 +341,8 @@ export function loadConfig(env = process.env) {
     vllmBaseVisionEnabled,
     visionNativePassthrough,
     visionOrchestrationMode,
+    prefixStabilizationEnabled: booleanValue(env.PREFIX_STABILIZATION_ENABLED, true, 'PREFIX_STABILIZATION_ENABLED'),
+    prefixStabilizationMode: enumValue(env.PREFIX_STABILIZATION_MODE, 'safe', 'PREFIX_STABILIZATION_MODE', ['off', 'audit', 'safe']),
     runtimeClockEnabled: booleanValue(env.PROXY_RUNTIME_TIME_ENABLED, true, 'PROXY_RUNTIME_TIME_ENABLED'),
     runtimeClockTimezone: timeZoneValue(env.PROXY_RUNTIME_TIMEZONE, 'Asia/Taipei', 'PROXY_RUNTIME_TIMEZONE'),
     vllmBaseTimeouts: Object.freeze({
@@ -300,6 +364,7 @@ export function loadConfig(env = process.env) {
     webFetchProcessor,
     langProcessor,
     contextCompact,
+    safeguards,
     webToolDiagnostic,
     logLevel: env.LOG_LEVEL || 'info',
     logProtocolSnippets: booleanValue(env.LOG_PROTOCOL_SNIPPETS, false, 'LOG_PROTOCOL_SNIPPETS'),

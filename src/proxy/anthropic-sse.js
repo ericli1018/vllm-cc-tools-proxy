@@ -181,7 +181,8 @@ export function createServerToolStreamBridge(progress) {
   };
 }
 
-export async function emitFinalAnthropicResponse(progress, response, { startIndex, locale = 'zh-TW' } = {}) {
+export async function emitFinalAnthropicResponse(progress, response, { startIndex, locale = 'zh-TW', reviewResponse = null } = {}) {
+  if (reviewResponse) response = structuredClone(response);
   const finalProgress = describeFinalAnthropicProgress(response, { locale });
   await progress.closeProgress(finalProgress.message, {
     phase: finalProgress.phase,
@@ -204,11 +205,17 @@ export async function emitFinalAnthropicResponse(progress, response, { startInde
     }
     index += 1;
   }
+  // Content can be displayed while the local reviewer works. The final delta
+  // and message_stop remain withheld until the exact emitted tools are judged.
+  if (reviewResponse) response = await reviewResponse(response);
   await progress.writeRaw(formatSseEvent('message_delta', {
     type: 'message_delta',
     delta: {
       stop_reason: response.stop_reason ?? 'end_turn',
       stop_sequence: response.stop_sequence ?? null,
+      // Keep genuine upstream review metadata opaque, including unknown fields.
+      // An absent review must remain absent; this emitter never creates verdicts.
+      ...(Object.hasOwn(response, 'safeguard_results') ? { safeguard_results: response.safeguard_results } : {}),
     },
     usage: usageForProgress(progress, response.usage || {}),
   }));

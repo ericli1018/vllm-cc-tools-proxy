@@ -1,5 +1,48 @@
 # VLLM-CC-TOOLS-PROXY
 
+## V0.29.87 Prefix Stabilization
+
+Backend-independent historical reminder outer-whitespace stabilization, prefix audit, chronological inline system conversion and compact system preservation. See [configuration and limitations](docs/PREFIX_STABILIZATION_v0.29.87.md).
+
+## V0.29.86 Local Safeguards Reviewer
+
+The Proxy can now generate Claude Code `dangerous_tool_use` results by calling an independently configured reviewer, while the main model continues using its existing Anthropic or OpenAI route. Enable it explicitly:
+
+```dotenv
+SAFEGUARDS_MODE=local
+SAFEGUARDS_REVIEW_URL=http://host.docker.internal:8001
+SAFEGUARDS_REVIEW_MODEL=YOUR_REVIEWER_MODEL_ID
+SAFEGUARDS_REVIEW_PROTOCOL=openai
+```
+
+Replace the example URL/model with a real reviewer deployment. `SAFEGUARDS_REVIEW_API_KEY` is optional and never inherits inbound, Base or route credentials. Both reviewer protocols are supported; the default mode remains `passthrough` for providers that already return native reviews.
+
+- Local reviews cover each complete client tool call and run **before** Proxy-managed Web/ToolSearch execution. Multiple calls are classified together with separate, strictly validated verdicts for their exact IDs.
+- JSON responses and final SSE deltas contain `safeguard_results`. Stream completion waits for the review; malformed streams cannot emit a successful completion.
+- Timeouts, queue saturation, unknown/missing verdicts, malformed JSON and truncated arguments never become approvals. Review requests have independent concurrency, queue, deadline and input/output limits, with no tools, recursive safeguards or automatic retries.
+- Original user authorization stays separate from summaries, reminders, tool results and generated continuations. Bounded historical evidence preserves initial/latest user instructions; pending action arguments are not clipped.
+- Local mode retains the regular compact, media, runtime-context and managed-tool pipelines. It supports `compact_use_route=false`, dedicated compact and Base fallback; text-only summaries need no classifier call.
+- Native server execution outside the Proxy's Web/ToolSearch bridges is rejected in local mode before generation. Native providers that already perform such checks should use `passthrough`. Unknown upstream review metadata is not overwritten by a local verdict.
+- Case-insensitive `*` route matching from v0.29.85 remains in place. No new package dependency is required.
+
+This is third-party protocol compatibility. Automated tests use local mock HTTP providers; they do not certify a model's safety judgments or guarantee support in a particular Claude Code release. See [configuration, failure behavior and deployment](docs/LOCAL_SAFEGUARDS_v0.29.86.md) and [v0.29.86 changes](change_log/V0.29.86-本地Safeguards審查.md).
+
+## V0.29.85 Wildcard Routes and Safeguards Pass-through
+
+`VLLM_MODEL_ROUTES` and `VLLM_MODEL_ROUTING_FILE` now match model aliases **without case sensitivity**, including `*` patterns. For example, `claude-opus-*` accepts `claude-opus-5-5`, `CLAUDE-OPUS-5-5`, and later concrete version names. No new ENV is required.
+
+- Match the whole name. Only `*` is special, matching zero or more characters; regex punctuation, `?`, and brackets remain literal.
+- Priority is exact name, then the wildcard with more fixed characters, then fewer wildcard groups, then configuration order. `*` is the final catch-all; a missing model cannot match it. Existing unknown-model reject/fallback behavior follows when nothing matches.
+- Case-equivalent definitions, including equivalent consecutive-star patterns, fail startup with a conflict error. The upstream model ID and credentials retain their original case. Client-facing response `model` retains the actual requested name and spelling, never the matched pattern in place of that name.
+- Messages, Chat Completions, token counts, compact and vision policies share the matcher. `compact_use_route=false` still chooses the complete `VLLM_BASE_*` route, ahead of a dedicated Compact configuration.
+- `/v1/models` lists only concrete aliases. Patterns cannot enumerate model versions; retain a concrete alias for clients that need a picker. A wildcard-only configuration returns an empty catalog while concrete requests still route successfully.
+
+Requests with a nonempty `safeguards` array have a dedicated native Anthropic path. It forwards the beta header and opaque review context, preserves JSON/SSE `safeguard_results` and tool-use IDs, and performs no Proxy-managed tool execution or response repair. An OpenAI-protocol route returns an explicit `400` naming `safeguards`; it does not silently remove the request. Existing SSE collection/re-emission also retains genuine review metadata.
+
+**This release transports a real upstream review; it does not add a classifier to local models or guarantee Claude Code Auto mode support.** Missing, unsupported, or flagged results are not changed into approvals. Ordinary requests without safeguards retain their existing compact, media, runtime-context and managed-tool paths. Safeguarded requests intentionally skip those transformations so the reviewed conversation and actions remain intact; their upstream must accept their original content.
+
+See [routing examples and safeguards boundaries](docs/ROUTE_PATTERNS_AND_SAFEGUARDS_v0.29.85.md) and [release verification](change_log/V0.29.85-路由萬用字元與Safeguards_實作與驗證.md).
+
 ## V0.29.84 Total Image Budget and Historical Image Markers
 
 This release fixes the Claude Code `/v1/messages` overflow case in which the existing latest-four PATH-backed window still lets unrelated MCP results, pasted images or locally rendered PDF pages push the actual request above the backend's image limit.

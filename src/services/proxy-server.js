@@ -1,3 +1,4 @@
+import { PrefixStabilizer } from '../proxy/prefix-stabilizer.js';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -38,6 +39,9 @@ import { normalizeMediaHistory } from '../proxy/media-history-normalizer.js';
 import { requestBaseUpstream } from './base-upstream.js';
 import { toOpenAIRequest, adaptOpenAIResponse } from './openai-upstream-adapter.js';
 import { countOpenAIInputTokens, tokenizeOnRoute } from './token-count.js';
+import { hasSafeguardsRequest, forwardSafeguardedMessages } from './safeguards-pass-through.js';
+import { createLocalSafeguardsReviewer, validateLocalSafeguardsRequest } from './safeguards-reviewer.js';
+import { createLocalSafeguardsSession, reviewLocalSafeguardsStream, stripLocalSafeguardsHeaders, stripLocalSafeguardsRequest } from './safeguards-session.js';
 import { isExplicitVllmBusyResponse, waitForRetry } from './base-busy-retry.js';
 import { VERSION } from '../version.js';
 import { RuntimeTelemetry } from '../proxy/runtime-telemetry.js';
@@ -51,7 +55,7 @@ import {
 } from '../visual/directed-vision.js';
 import { normalizeAnthropicUsage, totalAnthropicInputTokens, usageFromTokenCount } from '../proxy/anthropic-usage.js';
 import { normalizeNativeWebToolsRequest, createManagedWebPolicyEnforcer, detectServerWebUiDeclaration, canonicalWebToolName } from '../proxy/native-web-tools.js';
-import { inspectAnthropicServerCapabilities, inspectAnthropicServerResponse } from '../proxy/server-capabilities.js';
+import { inspectAnthropicServerCapabilities, inspectAnthropicServerResponse, assertLocalSafeguardsExecutionSupported } from '../proxy/server-capabilities.js';
 import { prepareLocalToolSearchRequest, localToolSearchStateSnapshot } from '../proxy/tool-search.js';
 import { prepareToolReferenceCompatibility } from '../proxy/tool-reference-compat.js';
 import { ClientWebToolLifecycleRegistry, parseClaudeCodeWebFetchProcessorChild, webFetchResultNeedsFallback } from '../proxy/client-web-tool-lifecycle.js';
@@ -119,7 +123,7 @@ function bufferedUpstreamResponse(response, text) {
 const baseRouteContext = new AsyncLocalStorage();
 
 function restoreRoutedClientModel(response) {
-  const alias = String(baseRouteContext.getStore()?.clientModelAlias || '').trim();
+  const alias = String(baseRouteContext.getStore()?.clientModelAlias || '');
   if (!alias || !response || typeof response !== 'object' || Array.isArray(response)) return response;
   // Only rewrite the protocol model field. Never replace model-like strings in
   // visible text, thinking, tool inputs, tool results, IDs, or diagnostics.
@@ -633,8 +637,9 @@ async function openContextCompactLiveness(res, {
   };
 }
 
-async function sendContextCompactResult(res, request, summary, { drainTimeoutMs = 0 } = {}) {
-  const response = syntheticTextResponse(request?.model, summary);
+async function sendContextCompactResult(res, request, summary, { drainTimeoutMs = 0, reviewResponse = null } = {}) {
+  let response = syntheticTextResponse(request?.model, summary);
+  if (reviewResponse) response = await reviewResponse(response);
   if (request?.stream !== true) {
     sendJson(res, 200, response);
     return;
@@ -647,10 +652,11 @@ async function sendContextCompactResult(res, request, summary, { drainTimeoutMs 
       'x-accel-buffering': 'no',
     });
   }
+  const { safeguard_results, ...startMessage } = response;
   const events = [
     formatSseEvent('message_start', {
       type: 'message_start',
-      message: { ...response, content: [], stop_reason: null },
+      message: { ...startMessage, content: [], stop_reason: null },
     }),
     formatSseEvent('content_block_start', {
       type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' },
@@ -660,7 +666,9 @@ async function sendContextCompactResult(res, request, summary, { drainTimeoutMs 
     }),
     formatSseEvent('content_block_stop', { type: 'content_block_stop', index: 0 }),
     formatSseEvent('message_delta', {
-      type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null },
+      type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null,
+        ...(safeguard_results ? { safeguard_results } : {}),
+      },
       usage: response.usage,
     }),
     formatSseEvent('message_stop', { type: 'message_stop' }),
@@ -694,12 +702,15 @@ function defaultConcurrency(config) {
 
 export function createProxyServer(config, dependencies = {}) {
   const authenticate = createProxyAuthenticator(config);
+  const localSafeguardsReviewer = config.safeguards?.mode === 'local'
+    ? (dependencies.safeguardsReviewer || createLocalSafeguardsReviewer(config.safeguards)) : null;
   log(config, config.proxyAuthEnabled ? 'info' : 'warn', config.proxyAuthEnabled ? 'proxy_auth_enabled' : 'proxy_auth_disabled', {
     auth_enabled: Boolean(config.proxyAuthEnabled),
     ...(config.proxyAuthEnabled ? {} : { message: 'Proxy API authentication is disabled. Restrict network access or set PROXY_API_KEY.' }),
   });
   const admission = dependencies.admission || new AdmissionController(defaultConcurrency(config));
   const runtimeTelemetry = dependencies.runtimeTelemetry || new RuntimeTelemetry();
+  const prefixStabilizer = new PrefixStabilizer();
   const runtimeClockRegistry = dependencies.runtimeClockRegistry || new RuntimeClockRegistry();
   // Session-local, process-memory only; bounded to avoid unbounded tool-result retention.
   const sessionToolLedgers = new Map();
@@ -854,6 +865,11 @@ export function createProxyServer(config, dependencies = {}) {
     }
     const requestObservedAt = Date.now();
     const abortController = new AbortController();
+    let localSafeguardsActive = false;
+    let safeguardsSession = null;
+    const reviewClientResponse = response => safeguardsSession
+      ? safeguardsSession.reviewResponse(response) : Promise.resolve(response);
+    const sendClientMessage = async response => sendJson(res, 200, await reviewClientResponse(response));
     let progress = null;
     let compactLiveness = null;
     let completed = false;
@@ -1416,7 +1432,71 @@ export function createProxyServer(config, dependencies = {}) {
       // AsyncLocalStorage isolates overlapping client HTTP requests without mutating global config.
       const pinnedBaseRoute = resolveModelRoute(original.model, config);
       const mediaConfig = mediaConfigForRoute(pinnedBaseRoute, config, { countOnly: messagesPath === '/v1/messages/count_tokens' });
-      baseRouteContext.enterWith({ route: pinnedBaseRoute, requestId, clientModelAlias: pinnedBaseRoute.alias || '' });
+      const clientModelAlias = pinnedBaseRoute.clientModelAlias ?? pinnedBaseRoute.alias ?? '';
+      baseRouteContext.enterWith({ route: pinnedBaseRoute, requestId, clientModelAlias });
+      // A review applies to the upstream's exact tool calls and conversation.
+      // Keep this lane before clock/media/protocol edits and every managed tool,
+      // recovery, language repair, and completion probe. Only model routing changes.
+      const hasSafeguards = hasSafeguardsRequest(original);
+      const prefixMode = config.prefixStabilizationEnabled === false ? 'off' : (config.prefixStabilizationMode || 'safe');
+      const prefixSession = claudeCodeSessionId(req.headers, original);
+      const prefix = prefixStabilizer.apply(original, {
+        key: prefixSession ? JSON.stringify([prefixSession, original.model, pinnedBaseRoute.url, pinnedBaseRoute.model, hasSafeguards ? (localSafeguardsReviewer ? 'local' : 'native') : 'ordinary']) : '',
+        mode: hasSafeguards && !localSafeguardsReviewer && prefixMode !== 'off' ? 'audit' : prefixMode,
+        commit: messagesPath === '/v1/messages',
+        compact: classifyClaudeCodeCompactRequest(original).compact,
+      });
+      if (prefixMode !== 'off' && prefixSession) log(config, 'info', 'prefix_stability_observed', {
+        requestId, reason: prefix.reason, first_changed_message: prefix.first_changed_message,
+        normalized_blocks: prefix.normalized_blocks, count_tokens: messagesPath.endsWith('/count_tokens'),
+      });
+      if (prefix.changed) { original = prefix.request; rawBody = Buffer.from(JSON.stringify(original)); }
+
+      if (hasSafeguards && !localSafeguardsReviewer) {
+        requestStage = 'safeguards_pass_through';
+        const compact = messagesPath === '/v1/messages'
+          && classifyClaudeCodeCompactRequest(original).compact;
+        if (compact && !pinnedBaseRoute.alias && config.contextCompact?.enabled) {
+          throw new HttpError(400, 'safeguards are not supported by the dedicated CONTEXT_COMPACT transport.', {
+            code: 'safeguards_unsupported_compact_transport',
+          });
+        }
+        const safeguardedRoute = compact ? selectCompactRoute(pinnedBaseRoute, config) : pinnedBaseRoute;
+        if (compact) log(config, 'info', 'context_compact_route_selected', {
+          requestId, route_alias: pinnedBaseRoute.alias, upstream_model: safeguardedRoute.model,
+          protocol: safeguardedRoute.protocol, compact_use_route: pinnedBaseRoute.compactUseRoute !== false,
+          reason: safeguardedRoute === pinnedBaseRoute ? 'request_route' : 'base_fallback',
+          safeguards_pass_through: true,
+        });
+        await forwardSafeguardedMessages(req, res, config, {
+          request: original, route: safeguardedRoute, signal: abortController.signal,
+          path: messagesPath, clientModelAlias,
+          onEvent: (event, fields) => log(config, fields?.results_present === false ? 'warn' : 'info', event, { requestId, ...fields }),
+        });
+        completed = true;
+        return;
+      }
+      if (hasSafeguards && localSafeguardsReviewer) {
+        validateLocalSafeguardsRequest(original);
+        if (messagesPath === '/v1/messages') {
+          const executableRequest = classifyClaudeCodeCompactRequest(original).compact
+            ? prepareClaudeCodeCompactRequest(original) : original;
+          assertLocalSafeguardsExecutionSupported(executableRequest);
+        }
+        localSafeguardsActive = true;
+        if (messagesPath === '/v1/messages') {
+          safeguardsSession = createLocalSafeguardsSession({
+            request: original, review: localSafeguardsReviewer, signal: abortController.signal,
+            onEvent: (event, fields) => log(config, 'info', event, { requestId, ...fields }),
+          });
+        }
+        // The generation model receives ordinary inference requests. The
+        // original context is held privately by the request-scoped reviewer.
+        original = stripLocalSafeguardsRequest(original);
+        rawBody = Buffer.from(JSON.stringify(original));
+        req.headers = stripLocalSafeguardsHeaders(req.headers);
+        log(config, 'info', 'safeguards_local_request', { requestId, count_tokens: messagesPath.endsWith('/count_tokens') });
+      }
       clientSessionId = claudeCodeSessionId(req.headers, original);
       // Clock identities must be derived from the original client turn, not a
       // rolling image window. Otherwise releasing an old user image changes the
@@ -1558,10 +1638,10 @@ export function createProxyServer(config, dependencies = {}) {
           });
           await progress.open();
           observeAgentHandoff(childResponse);
-          await emitFinalAnthropicResponse(progress, childResponse, { locale: config.responseLanguage });
+          await emitFinalAnthropicResponse(progress, childResponse, { locale: config.responseLanguage, reviewResponse: safeguardsSession ? reviewClientResponse : null });
         } else {
           observeAgentHandoff(childResponse);
-          sendJson(res, 200, childResponse);
+          await sendClientMessage(childResponse);
         }
         completed = true;
         return;
@@ -1598,8 +1678,8 @@ export function createProxyServer(config, dependencies = {}) {
             ]),
         ),
       };
-      let requestRewritten = mediaHistoryRewritten || runtimeClockRewritten;
-      let historyRewritten = mediaHistoryRewritten || runtimeClockRewritten;
+      let requestRewritten = mediaHistoryRewritten || runtimeClockRewritten || prefix.changed;
+      let historyRewritten = mediaHistoryRewritten || runtimeClockRewritten || prefix.changed;
       let cleanedMessages = original.messages;
       if (hasProgressHistory(cleanedMessages)) {
         cleanedMessages = stripProgressHistory(cleanedMessages);
@@ -1615,7 +1695,11 @@ export function createProxyServer(config, dependencies = {}) {
           tags: [...new Set(protocolHistory.tags.map((tag) => tag.replace(/[<>/]/g, '').split(/[=\s]/)[0].toLowerCase()))],
         });
       }
-      if (messagesPath === '/v1/messages') {
+      // A client's error may be a permission or safeguards denial. In local
+      // review mode preserve it verbatim: automatic WebFetch enrichment must
+      // not retry a rejected action or replace it with a cached success. A new
+      // action can be proposed through the normal pre-execution review path.
+      if (messagesPath === '/v1/messages' && !localSafeguardsActive) {
         const enrichedFetchResults = await enrichReturnedWebFetchResults(cleanedMessages, {
           sessionId: clientSessionId, model: original.model || '', signal: abortController.signal, requestId,
         });
@@ -1678,10 +1762,10 @@ export function createProxyServer(config, dependencies = {}) {
             dedicated_compact_overridden: Boolean(pinnedBaseRoute.alias && config.contextCompact?.enabled),
           });
           runtimeTelemetry.updateRequest(requestId, { phase: 'compact', detail: compactRoute.model || original.model || '' });
-          await baseRouteContext.run({ route: compactRoute, requestId, clientModelAlias: pinnedBaseRoute.alias || '' }, async () => {
+          await baseRouteContext.run({ route: compactRoute, requestId, clientModelAlias }, async () => {
             if (compactRequest.stream !== true) {
               const payload = await callUpstreamJson(compactRequest, config, req.headers, abortController.signal);
-              sendJson(res, 200, payload);
+              await sendClientMessage(payload);
               return;
             }
             progress = progressStreamFactory(res, {
@@ -1708,7 +1792,11 @@ export function createProxyServer(config, dependencies = {}) {
               });
             }
             if ((upstream.headers.get('content-type') || '').includes('text/event-stream')) {
-              await pipeAnthropicUpstreamStream(progress, upstream, {
+              const reviewedUpstream = safeguardsSession ? { body: reviewLocalSafeguardsStream(upstream.body, {
+                reviewResponse: reviewClientResponse, signal: abortController.signal,
+                limitBytes: config.limits.maxRequestBytes,
+              }) } : upstream;
+              await pipeAnthropicUpstreamStream(progress, reviewedUpstream, {
                 onUsage: async ({ stage, usage }) => { if (stage === 'message_start') await progress.updateUsage(usage); },
               });
             } else {
@@ -1716,7 +1804,7 @@ export function createProxyServer(config, dependencies = {}) {
               try { payload = JSON.parse(await upstream.text()); }
               catch { throw new HttpError(502, 'Compact upstream returned invalid JSON.', { code: 'vllm_invalid_response' }); }
               await progress.updateUsage(payload.usage || {});
-              await emitFinalAnthropicResponse(progress, payload);
+              await emitFinalAnthropicResponse(progress, payload, { reviewResponse: safeguardsSession ? reviewClientResponse : null });
             }
           });
         };
@@ -1766,6 +1854,7 @@ export function createProxyServer(config, dependencies = {}) {
             compactLiveness = null;
             await sendContextCompactResult(res, original, compactResult.summary, {
               drainTimeoutMs: config.sseDrainTimeoutMs || 0,
+              reviewResponse: safeguardsSession ? reviewClientResponse : null,
             });
             completed = true;
             return;
@@ -1774,7 +1863,7 @@ export function createProxyServer(config, dependencies = {}) {
 
         await compactLiveness?.stop('base_compact_fallback');
         compactLiveness = null;
-        if (pinnedBaseRoute.protocol === 'openai') {
+        if (localSafeguardsActive || pinnedBaseRoute.protocol === 'openai') {
           await forwardSelectedCompact();
           completed = true;
           return;
@@ -1845,7 +1934,7 @@ export function createProxyServer(config, dependencies = {}) {
 
       if (!initiallyManaged) {
         if (messagesPath === '/v1/messages/count_tokens') {
-          if (requestRewritten || config.modelRouting?.enabled || pinnedBaseRoute.protocol === 'openai') {
+          if (localSafeguardsActive || requestRewritten || config.modelRouting?.enabled || pinnedBaseRoute.protocol === 'openai') {
             log(config, 'info', 'route_decision', {
               requestId, method: req.method, path: url.pathname,
               decision: 'protocol_sanitize',
@@ -1919,13 +2008,13 @@ export function createProxyServer(config, dependencies = {}) {
           progress.stopSemanticHeartbeat();
           await closeProgressForFinalResponse(response);
           observeAgentHandoff(response);
-          await emitFinalAnthropicResponse(progress, response, { locale: config.responseLanguage });
+          await emitFinalAnthropicResponse(progress, response, { locale: config.responseLanguage, reviewResponse: safeguardsSession ? reviewClientResponse : null });
         } else {
           let response = await callUpstreamJson(original, config, req.headers, abortController.signal, '/v1/messages', { onBusyEvent: onBaseBusyEvent });
           response = observeServerResponseCapabilities(response, 'direct_json');
           response = await applyFinalPresentationLanguage(response, original);
           observeAgentHandoff(response);
-          sendJson(res, 200, response);
+          await sendClientMessage(response);
         }
         completed = true;
         return;
@@ -2299,13 +2388,13 @@ export function createProxyServer(config, dependencies = {}) {
           progress.stopSemanticHeartbeat();
           await closeProgressForFinalResponse(response);
           observeAgentHandoff(response);
-          await emitFinalAnthropicResponse(progress, response, { locale: config.responseLanguage });
+          await emitFinalAnthropicResponse(progress, response, { locale: config.responseLanguage, reviewResponse: safeguardsSession ? reviewClientResponse : null });
         } else {
           let response = await callUpstreamJson(request, config, req.headers, abortController.signal, '/v1/messages', { onBusyEvent: onBaseBusyEvent });
           response = observeServerResponseCapabilities(response, 'cached_transform_json');
           response = await applyFinalPresentationLanguage(response, request);
           observeAgentHandoff(response);
-          sendJson(res, 200, response);
+          await sendClientMessage(response);
         }
         completed = true;
         return;
@@ -2683,6 +2772,8 @@ export function createProxyServer(config, dependencies = {}) {
         : null;
       if (hasManagedLoop) {
         let result = await runManagedLoop(request, {
+          authorizeToolUses: safeguardsSession ? (tools, options) => safeguardsSession.authorizeToolUses(tools, options) : null,
+          onServerToolBinding: safeguardsSession ? binding => safeguardsSession.registerServerToolBinding(binding) : null,
           sessionToolLedger: getSessionToolLedger(clientSessionId),
           upstream,
           executeTool: (toolUse, signal) => {
@@ -2742,7 +2833,10 @@ export function createProxyServer(config, dependencies = {}) {
           locale: config.responseLanguage,
           releaseForcedManagedToolChoiceAfterUse: normalizedWebTools.forcedNativeSearchChoice,
           onProgress,
-          onServerToolEvent: serverToolBridge ? (event) => serverToolBridge.emit(event) : null,
+          onServerToolEvent: serverToolBridge ? async (event) => {
+            safeguardsSession?.observeServerToolEvent(event);
+            await serverToolBridge.emit(event);
+          } : null,
           materializeServerToolBlocks: !serverToolBridge,
           onDiagnostic: (event, fields) => {
             const includeSseFingerprint = String(event || '').startsWith('managed_empty_end_turn_') && lastManagedSseSummary;
@@ -2824,10 +2918,10 @@ export function createProxyServer(config, dependencies = {}) {
           });
           await closeProgressForFinalResponse(result);
           observeAgentHandoff(result);
-          await emitFinalAnthropicResponse(progress, result, { startIndex: serverToolBridge?.nextIndex, locale: config.responseLanguage });
+          await emitFinalAnthropicResponse(progress, result, { startIndex: serverToolBridge?.nextIndex, locale: config.responseLanguage, reviewResponse: safeguardsSession ? reviewClientResponse : null });
         } else {
           observeAgentHandoff(result);
-          sendJson(res, 200, result);
+          await sendClientMessage(result);
         }
       } else {
         if (request.stream === true) {
@@ -2908,7 +3002,7 @@ export function createProxyServer(config, dependencies = {}) {
           response = await applyFinalPresentationLanguage(response, request);
           await closeProgressForFinalResponse(response);
           observeAgentHandoff(response);
-          await emitFinalAnthropicResponse(progress, response, { locale: config.responseLanguage });
+          await emitFinalAnthropicResponse(progress, response, { locale: config.responseLanguage, reviewResponse: safeguardsSession ? reviewClientResponse : null });
         } else {
           let response;
           try {
@@ -2927,7 +3021,7 @@ export function createProxyServer(config, dependencies = {}) {
           }
           response = await applyFinalPresentationLanguage(response, request);
           observeAgentHandoff(response);
-          sendJson(res, 200, response);
+          await sendClientMessage(response);
         }
       }
 

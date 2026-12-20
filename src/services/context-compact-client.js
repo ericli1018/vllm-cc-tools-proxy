@@ -38,7 +38,7 @@ export function normalizeCompactMessages(request) {
   const system = contentText(request?.system).trim();
   if (system) messages.push({ role: 'system', content: system });
   for (const message of Array.isArray(request?.messages) ? request.messages : []) {
-    if (!['user', 'assistant'].includes(message?.role)) continue;
+    if (!['user', 'assistant', 'system'].includes(message?.role)) continue;
     const content = contentText(message.content).trim();
     if (!content) continue;
     messages.push({ role: message.role, content });

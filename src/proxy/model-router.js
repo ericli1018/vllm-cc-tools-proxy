@@ -1,6 +1,81 @@
 import fs from 'node:fs';
 import { HttpError } from '../lib/http.js';
 
+// Keep matcher state outside the public config. Production route maps are frozen;
+// callers supplying a mutable map are re-indexed rather than receiving stale hits.
+const matcherCache = new WeakMap();
+
+function canonicalModelAlias(value) {
+  // Locale-independent casing: map each Unicode code point through upper then
+  // lower case twice. Per-code-point conversion avoids context-sensitive final
+  // sigma at wildcard boundaries. The second pass folds capital ẞ via ß to ss,
+  // so both forms also compare equal to SS.
+  // This is the routing comparison rule, not Unicode normalization or locale-
+  // specific collation. Never apply it to the client spelling or upstream ID.
+  return Array.from(value, character => character.toUpperCase().toLowerCase().toUpperCase().toLowerCase()).join('');
+}
+
+function compileRouteMatchers(routes) {
+  const exact = new Map();
+  const patterns = [];
+  const seen = new Map();
+  let order = 0;
+  for (const [alias, route] of Object.entries(routes)) {
+    const canonical = canonicalModelAlias(alias).replace(/\*+/g, '*');
+    if (seen.has(canonical)) {
+      throw new Error(`Duplicate model route alias/pattern (case-insensitive): ${alias} conflicts with ${seen.get(canonical)}`);
+    }
+    seen.set(canonical, alias);
+    if (!canonical.includes('*')) exact.set(canonical, route);
+    else {
+      const parts = canonical.split('*');
+      patterns.push({ route, parts, literalLength: parts.reduce((total, part) => total + part.length, 0),
+        wildcardCount: parts.length - 1, order });
+    }
+    order += 1;
+  }
+  // Exact names win before this list. Specificity means more literal characters,
+  // then fewer wildcard groups, then declaration order. A bare '*' is last.
+  patterns.sort((a, b) => b.literalLength - a.literalLength
+    || a.wildcardCount - b.wildcardCount || a.order - b.order);
+  return { exact, patterns };
+}
+
+function matchersForRoutes(routes) {
+  const cached = matcherCache.get(routes);
+  if (cached) return cached;
+  const matchers = compileRouteMatchers(routes);
+  if (Object.isFrozen(routes)) matcherCache.set(routes, matchers);
+  return matchers;
+}
+
+function matchesWildcard(name, parts) {
+  // Only '*' is special. Literal string searches avoid regex escaping problems
+  // and recursive/backtracking glob expansion even with many wildcard groups.
+  const prefix = parts[0];
+  const suffix = parts.at(-1);
+  if (!name.startsWith(prefix) || !name.endsWith(suffix)) return false;
+  let cursor = prefix.length;
+  const end = name.length - suffix.length;
+  if (cursor > end) return false;
+  for (let i = 1; i < parts.length - 1; i += 1) {
+    const index = name.indexOf(parts[i], cursor);
+    if (index < 0 || index + parts[i].length > end) return false;
+    cursor = index + parts[i].length;
+  }
+  return true;
+}
+
+function bindClientModel(route, clientModelAlias) {
+  // Preserve configured aliases/patterns for policy and diagnostics. Case-variant
+  // and wildcard matches need their own concrete client identity, never shared
+  // mutable state on the configured route. Same-spelling exact matches keep the
+  // existing return shape for callers which retain the immutable route object.
+  return route.alias === clientModelAlias
+    ? route
+    : Object.freeze({ ...route, clientModelAlias });
+}
+
 function readRoutes(value, label) {
   let parsed;
   try { parsed = JSON.parse(value); } catch { throw new Error(`${label} must contain valid JSON`); }
@@ -64,14 +139,26 @@ export function configureModelRoutes(env) {
     });
   }
   if (!Object.keys(routes).length) throw new Error('Model routes cannot be empty');
-  return Object.freeze({ enabled: true, unknownModel, routes: Object.freeze(routes) });
+  Object.freeze(routes);
+  matchersForRoutes(routes); // Validate case/pattern collisions during startup.
+  return Object.freeze({ enabled: true, unknownModel, routes });
 }
 
 export function resolveModelRoute(clientModel, config) {
   const routing = config.modelRouting;
   if (!routing?.enabled) return Object.freeze({ url: config.vllmBaseUrl, protocol: config.vllmBaseApiProtocol, model: config.vllmBaseModel, apiKey: config.vllmBaseApiKey, alias: null });
   const alias = String(clientModel || '');
-  if (Object.hasOwn(routing.routes, alias)) return routing.routes[alias];
+  const matchers = matchersForRoutes(routing.routes);
+  // A catch-all may handle any nonempty model name, but cannot supply a missing
+  // model. Do not trim the request or rewrite its original spelling.
+  if (alias) {
+    const name = canonicalModelAlias(alias);
+    const exact = matchers.exact.get(name);
+    if (exact) return bindClientModel(exact, alias);
+    for (const pattern of matchers.patterns) {
+      if (matchesWildcard(name, pattern.parts)) return bindClientModel(pattern.route, alias);
+    }
+  }
   if (routing.unknownModel === 'fallback') return Object.freeze({ url: config.vllmBaseUrl, protocol: config.vllmBaseApiProtocol, model: config.vllmBaseModel, apiKey: config.vllmBaseApiKey, alias: null });
   throw new HttpError(400, `Unknown model alias: ${alias || '(missing)'}`, { code: 'unknown_model_alias' });
 }

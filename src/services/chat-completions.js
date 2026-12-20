@@ -4,6 +4,7 @@ import { buildUpstreamUrl } from '../proxy/bypass.js';
 import { requestBaseUpstream } from './base-upstream.js';
 import { isObject, invalidUpstream, readUpstreamJson, relayOpenAIStream, sseData } from './chat-stream.js';
 import { toAnthropicRequest, fromAnthropicResponse, fromAnthropicStream } from './openai-client-adapter.js';
+import { hasSafeguardsRequest } from './safeguards-pass-through.js';
 
 export function isOpenAIClientPath(value) {
   try { return ['/v1/models', '/v1/chat/completions'].includes(new URL(value, 'http://proxy.local').pathname.replace(/\/+$/, '')); }
@@ -23,7 +24,10 @@ export async function sendOpenAIError(res, error, config) {
   catch { res.destroy(); }
 }
 export function routedModelList(config) {
-  return { object: 'list', data: Object.keys(config.modelRouting.routes).map(id => ({ id, object: 'model', created: 0, owned_by: 'cc-tool-proxy' })) };
+  // Patterns are routing rules, not enumerable model IDs. Clients can still
+  // request any concrete ID matching one, or keep exact aliases for discovery.
+  return { object: 'list', data: Object.keys(config.modelRouting.routes).filter(id => !id.includes('*'))
+    .map(id => ({ id, object: 'model', created: 0, owned_by: 'cc-tool-proxy' })) };
 }
 function parseRequest(rawBody) {
   let body;
@@ -56,6 +60,13 @@ function backendHeaders(route, incoming) {
 
 export async function forwardChatCompletions(req, res, config, { rawBody, signal, onEvent = () => {} } = {}) {
   const original = parseRequest(rawBody);
+  if (hasSafeguardsRequest(original)) {
+    // Chat Completions has no supported contract for returning Anthropic review
+    // metadata. Reject instead of losing it during a protocol conversion.
+    throw new HttpError(400, 'safeguards requires the Anthropic /v1/messages client API.', {
+      code: 'safeguards_unsupported_client_protocol', details: { param: 'safeguards' },
+    });
+  }
   // Immutable local selection survives async streaming and concurrent requests.
   const route = resolveModelRoute(original.model, config), native = route.protocol === 'openai';
   const model = route.model || original.model;

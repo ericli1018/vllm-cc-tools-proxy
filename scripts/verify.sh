@@ -112,8 +112,8 @@ const source = fs.readFileSync('src/proxy/progress.js', 'utf8');
 const runtime = source.slice(source.indexOf('export class ProgressStream'));
 if (runtime.includes('VLLMCCP:v1:') || runtime.includes('INVISIBLE_SEPARATOR')) process.exit(1);
 NODE
-test "$(node -p "require('./package.json').version")" = '0.29.84'
-test "$(node --input-type=module -e "import('./src/version.js').then((m) => process.stdout.write(m.VERSION))")" = '0.29.84'
+test "$(node -p "require('./package.json').version")" = '0.29.87'
+test "$(node --input-type=module -e "import('./src/version.js').then((m) => process.stdout.write(m.VERSION))")" = '0.29.87'
 
 
 test -f src/i18n/response-language.js
@@ -542,7 +542,7 @@ grep -Fq 'final_language_repair_echo_detected' src/proxy/final-language-gate.js
 grep -Fq 'final_language_repair_retry' src/proxy/final-language-gate.js
 grep -Fq '<TRANSLATE_SOURCE>' src/services/final-language-repair.js
 grep -Fq 'completedModelOutputBytes' src/services/proxy-server.js
-test "$(node -p "require('./package-lock.json').version")" = '0.29.84'
+test "$(node -p "require('./package-lock.json').version")" = '0.29.87'
 
 # V0.2.28.17 semantic model output telemetry
  test -f change_log/V0.2.28.17-更新說明.md
@@ -1481,3 +1481,26 @@ grep -q '^MEDIA_HISTORY_MAX_TOTAL_IMAGES=8$' .env.example
 test -f docs/MEDIA_HISTORY_TOTAL_BUDGET_v0.29.84.md
 test -f change_log/V0.29.84-圖片總量與歷史標記_實作與驗證.md
 node --test --test-name-pattern='V0.29.84' test/v02984-image-budget.test.js test/v02969-route-http.test.js
+
+# V0.29.85: concrete client aliases, wildcard policies, and genuine safeguards transport.
+test -f src/services/safeguards-pass-through.js
+test -f docs/ROUTE_PATTERNS_AND_SAFEGUARDS_v0.29.85.md
+test -f change_log/V0.29.85-路由萬用字元與Safeguards_實作與驗證.md
+node --test test/v02985-model-route-patterns.test.js test/v02985-route-http.test.js test/v02985-safeguards.test.js test/v02985-safeguards-http.test.js
+
+# V0.29.86: independent local reviewer and pre-execution safeguards.
+test -f src/services/safeguards-reviewer.js
+test -f src/services/safeguards-session.js
+test -f docs/LOCAL_SAFEGUARDS_v0.29.86.md
+test -f change_log/V0.29.86-本地Safeguards審查.md
+for name in SAFEGUARDS_MODE SAFEGUARDS_REVIEW_URL SAFEGUARDS_REVIEW_MODEL SAFEGUARDS_REVIEW_PROTOCOL SAFEGUARDS_REVIEW_API_KEY SAFEGUARDS_REVIEW_TIMEOUT_MS SAFEGUARDS_REVIEW_MAX_TOKENS SAFEGUARDS_REVIEW_MAX_CONCURRENT SAFEGUARDS_REVIEW_MAX_QUEUE SAFEGUARDS_REVIEW_QUEUE_TIMEOUT_MS SAFEGUARDS_REVIEW_MAX_INPUT_CHARS SAFEGUARDS_REVIEW_MAX_RESPONSE_BYTES SAFEGUARDS_REVIEW_TRANSCRIPT_CHAR_BUDGET SAFEGUARDS_REVIEW_TRANSCRIPT_ENTRY_CHAR_LIMIT SAFEGUARDS_REVIEW_TOOL_RESULT_CHAR_LIMIT; do
+  grep -q "^${name}=" .env.example
+  grep -q "^      ${name}:" compose.yaml
+done
+node --test test/v02986-safeguards-config.test.js test/v02986-safeguards-reviewer.test.js test/v02986-safeguards-session.test.js test/v02986-safeguards-managed.test.js test/v02986-safeguards-http.test.js test/v02986-safeguards-pass-through.test.js
+
+# V0.29.87 prefix stabilization
+ test -f src/proxy/prefix-stabilizer.js
+ test -f test/v02987-prefix-stabilizer.test.js
+ test -f docs/PREFIX_STABILIZATION_v0.29.87.md
+ grep -Fq 'PREFIX_STABILIZATION_MODE' compose.yaml

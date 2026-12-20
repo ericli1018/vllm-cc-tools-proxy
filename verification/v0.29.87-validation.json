@@ -1,0 +1,1 @@
+{"baseline":"0.29.86","version":"0.29.87","node":"22.16.0","full_regression_before_added_http_case":{"passed":1491,"failed":0},"targeted_http_suite":{"passed":12,"failed":0},"prefix_unit_tests":{"passed":11,"failed":0},"syntax_files":199,"real_backend_tested":false,"synthetic_history_unit":"KiB, not tokens"}

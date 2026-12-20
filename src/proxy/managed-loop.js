@@ -221,6 +221,33 @@ function managedActionSignature(toolUses) {
   })));
 }
 
+function reviewedToolSignature(toolUse) {
+  return JSON.stringify({
+    id: toolUse?.id,
+    name: toolUse?.name,
+    input: stableValue(toolUse?.input),
+  });
+}
+
+function localSafeguardBlocked() {
+  // Reviewer output is untrusted. Do not copy a raw payload, explanation, or
+  // exception message into a tool result that the main model will read.
+  return new HttpError(403, 'Local safeguards did not authorize this tool call.', {
+    code: 'local_safeguard_blocked', retryable: false,
+  });
+}
+
+function authorizedToolSnapshot(toolUse, authorization) {
+  if (authorization === null) return toolUse;
+  const entry = authorization.get(toolUse?.id);
+  if (entry?.allowed !== true || entry.signature !== reviewedToolSignature(toolUse)) {
+    throw localSafeguardBlocked();
+  }
+  // Use the exact reviewed arguments. Hooks, progress callbacks, or a retained
+  // upstream response reference cannot change the eventual execution payload.
+  return structuredClone(entry.toolUse);
+}
+
 
 function recoveryBlockKey(block) {
   if (!block || typeof block !== 'object') return '';
@@ -1017,11 +1044,13 @@ function deferMixedServerTools(response) {
 export async function runManagedLoop(initialRequest, {
   upstream,
   executeTool,
+  authorizeToolUses = null,
   sessionToolLedger = null,
   maxRounds = 6,
   onProgress = () => {},
   onDiagnostic = () => {},
   onServerToolEvent = null,
+  onServerToolBinding = null,
   materializeServerToolBlocks = false,
   showInitialModelProgress = true,
   logProtocolSnippets = false,
@@ -1103,6 +1132,73 @@ export async function runManagedLoop(initialRequest, {
   const remainingTaskMs = () => taskDeadlineEnabled
     ? taskTimeoutMs - (Date.now() - taskStartedAt)
     : Number.POSITIVE_INFINITY;
+  const reviewedToolIdentities = new Map();
+  const authorizeToolBatch = async (toolUses, { phase, round, identityScope = toolUses }) => {
+    if (typeof authorizeToolUses !== 'function') return null;
+    if (signal?.aborted) throw signal.reason || new Error('Aborted');
+
+    // An ID-indexed verdict cannot distinguish duplicate calls, including a
+    // collision with a deferred client tool. Reject ambiguity before dispatch.
+    const seen = new Set();
+    for (const toolUse of identityScope) {
+      const id = typeof toolUse?.id === 'string' ? toolUse.id : '';
+      if (!id.trim()) throw new HttpError(422, 'Managed tool call has no stable id.', {
+        code: 'managed_tool_missing_id', retryable: false,
+      });
+      if (seen.has(id)) throw new HttpError(422, 'Managed tool call has a duplicate id.', {
+        code: 'managed_tool_duplicate_id', retryable: false,
+      });
+      seen.add(id);
+    }
+    const reviewed = toolUses.map((toolUse) => structuredClone(toolUse));
+    for (const toolUse of reviewed) {
+      const signature = reviewedToolSignature(toolUse);
+      if (reviewedToolIdentities.has(toolUse.id) && reviewedToolIdentities.get(toolUse.id) !== signature) {
+        throw new HttpError(422, 'Managed tool id reused with different arguments.', {
+          code: 'managed_tool_id_conflict', retryable: false,
+        });
+      }
+      reviewedToolIdentities.set(toolUse.id, signature);
+    }
+    const review = async (reviewSignal) => {
+      if (reviewSignal?.aborted) throw reviewSignal.reason || new Error('Aborted');
+      let onAbort;
+      const cancelled = new Promise((_, reject) => {
+        if (!reviewSignal) return;
+        onAbort = () => reject(reviewSignal.reason || new Error('Aborted'));
+        reviewSignal.addEventListener('abort', onAbort, { once: true });
+      });
+      try {
+        return await Promise.race([
+          Promise.resolve().then(() => authorizeToolUses(structuredClone(reviewed), {
+            request: structuredClone(request), signal: reviewSignal, phase, round,
+          })),
+          cancelled,
+        ]);
+      } finally {
+        if (reviewSignal && onAbort) reviewSignal.removeEventListener('abort', onAbort);
+      }
+    };
+    const remaining = remainingTaskMs();
+    if (taskDeadlineEnabled && remaining <= 0) throw managedTimeoutError('managed_task_timeout', taskTimeoutMs, 'safeguards');
+    // A hook exception is a failed review, not a model/tool error to recover or
+    // retry. Cancellation and the overall task deadline also propagate intact.
+    const decisions = taskDeadlineEnabled
+      ? await runWithBoundedTime(review, {
+        signal, timeoutMs: Math.max(1, remaining), timeoutCode: 'managed_task_timeout', phase: 'safeguards',
+      })
+      : await review(signal);
+    if (signal?.aborted) throw signal.reason || new Error('Aborted');
+    return new Map(reviewed.map((toolUse) => {
+      const verdict = decisions instanceof Map ? Map.prototype.get.call(decisions, toolUse.id) : null;
+      return [toolUse.id, {
+        allowed: Boolean(verdict && typeof verdict === 'object' && !Array.isArray(verdict)
+          && Object.hasOwn(verdict, 'allowed') && verdict.allowed === true),
+        signature: reviewedToolSignature(toolUse),
+        toolUse,
+      }];
+    }));
+  };
   const containedUpstream = async (body, upstreamSignal, containmentOptions = {}) => {
     const hiddenCompletionProbe = containmentOptions?.hiddenCompletionProbe === true;
     const remaining = remainingTaskMs();
@@ -1292,29 +1388,41 @@ export async function runManagedLoop(initialRequest, {
   const pendingContinuation = findPendingServerContinuation(request.messages);
   if (pendingContinuation) {
     const syntheticResults = [];
-    for (const pendingBlock of pendingContinuation.pending) {
+    const pendingCalls = pendingContinuation.pending.map((pendingBlock) => {
       const canonical = canonicalWebToolName(pendingBlock.name);
-      const internalToolUse = {
+      let internalToolUse = {
         type: 'tool_use', id: pendingBlock.id,
         name: canonical === 'WebSearch' ? 'web_search' : 'web_fetch',
         input: pendingBlock.input && typeof pendingBlock.input === 'object' ? structuredClone(pendingBlock.input) : {},
       };
+      if (typeof authorizeToolUses === 'function') internalToolUse = normalizeManagedToolUseBlock(internalToolUse);
+      return { pendingBlock, canonical, internalToolUse };
+    });
+    const pendingAuthorization = await authorizeToolBatch(pendingCalls.map((call) => call.internalToolUse), {
+      phase: 'pending_server_continuation', round: 0,
+      identityScope: request.messages[pendingContinuation.assistantIndex].content
+        .filter((block) => ['tool_use', 'server_tool_use'].includes(block?.type)),
+    });
+    for (const { pendingBlock, canonical, internalToolUse } of pendingCalls) {
       await onProgress(progressMessage(internalToolUse.name, internalToolUse.input, 'start', locale), {
         phase: 'managed_server_tool_resume_start', name: canonical, round: 0, force: true,
       });
       let output = null;
       let error = null;
       try {
+        const executionToolUse = authorizedToolSnapshot(internalToolUse, pendingAuthorization);
+        if (pendingAuthorization !== null && signal?.aborted) throw signal.reason || new Error('Aborted');
         const remaining = remainingTaskMs();
         if (taskDeadlineEnabled && remaining <= 0) throw managedTimeoutError('managed_task_timeout', taskTimeoutMs, 'tool');
         output = taskDeadlineEnabled
           ? await runWithBoundedTime(
-            (boundedSignal) => executeToolOnce(internalToolUse, boundedSignal),
+            (boundedSignal) => executeToolOnce(executionToolUse, boundedSignal),
             { signal, timeoutMs: Math.max(1, remaining), timeoutCode: 'managed_task_timeout', phase: 'tool' },
           )
-          : await executeToolOnce(internalToolUse, signal);
+          : await executeToolOnce(executionToolUse, signal);
         serverUsageCounts[canonical] += 1;
       } catch (caught) {
+        if (pendingAuthorization !== null && (signal?.aborted || caught?.name === 'AbortError')) throw caught;
         if (caught instanceof HttpError && caught.code === 'managed_task_timeout') throw caught;
         if (!(caught instanceof HttpError)) throw caught;
         error = caught;
@@ -1338,6 +1446,10 @@ export async function runManagedLoop(initialRequest, {
     const assistant = request.messages[pendingContinuation.assistantIndex];
     assistant.content = assistant.content.map((block) => {
       if (block?.type !== 'server_tool_use' || !pendingContinuation.pending.some((pending) => pending.id === block.id)) return block;
+      if (pendingAuthorization !== null) {
+        const prepared = pendingCalls.find((call) => call.pendingBlock === block);
+        if (prepared) return structuredClone(prepared.internalToolUse);
+      }
       const canonical = canonicalWebToolName(block.name);
       return {
         type: 'tool_use', id: block.id,
@@ -1542,8 +1654,23 @@ export async function runManagedLoop(initialRequest, {
     if (toolSearchUses.length > 0) {
       const searchResults = [];
       let disableSearch = false;
+      const searchAuthorization = await authorizeToolBatch(toolSearchUses, {
+        phase: 'local_tool_search', round: round + 1, identityScope: toolUses,
+      });
       for (const toolUse of toolSearchUses) {
-        const result = executeLocalToolSearch(localToolSearch, toolUse);
+        let executionToolUse;
+        try {
+          executionToolUse = authorizedToolSnapshot(toolUse, searchAuthorization);
+        } catch (error) {
+          if (!(error instanceof HttpError) || error.code !== 'local_safeguard_blocked') throw error;
+          searchResults.push(createLocalToolSearchResult(toolUse, { error: safeToolError(error).error }));
+          await onDiagnostic('local_tool_search_blocked', {
+            round: round + 1, code: error.code,
+          });
+          continue;
+        }
+        if (searchAuthorization !== null && signal?.aborted) throw signal.reason || new Error('Aborted');
+        const result = executeLocalToolSearch(localToolSearch, executionToolUse);
         if (!result) continue;
         disableSearch = disableSearch || result.exhausted;
         searchResults.push(createLocalToolSearchResult(toolUse, result));
@@ -1673,9 +1800,21 @@ export async function runManagedLoop(initialRequest, {
       });
     }
 
+    const toolAuthorization = await authorizeToolBatch(toolUses, {
+      phase: 'managed_web_tools', round: round + 1,
+    });
     const serverCalls = toolUses.map((toolUse) => createServerWebToolUse(toolUse));
     for (const serverCall of serverCalls) {
-      if (serverCall) await publishServerBlock('use', serverCall.block);
+      if (serverCall) {
+        // Publish the reviewed internal -> external ID relationship for both
+        // JSON and SSE. This callback does not select the live-event transport.
+        if (typeof onServerToolBinding === 'function') {
+          await onServerToolBinding({
+            originalId: serverCall.originalId, block: structuredClone(serverCall.block),
+          });
+        }
+        await publishServerBlock('use', serverCall.block);
+      }
     }
 
     const results = await Promise.all(toolUses.map(async (toolUse, toolIndex) => {
@@ -1683,14 +1822,16 @@ export async function runManagedLoop(initialRequest, {
         phase: 'managed_tool_start', name: normalizeManagedToolName(toolUse.name), round: round + 1, force: true,
       });
       try {
+        const executionToolUse = authorizedToolSnapshot(toolUse, toolAuthorization);
+        if (toolAuthorization !== null && signal?.aborted) throw signal.reason || new Error('Aborted');
         const remaining = remainingTaskMs();
         if (taskDeadlineEnabled && remaining <= 0) throw managedTimeoutError('managed_task_timeout', taskTimeoutMs, 'tool');
         const output = taskDeadlineEnabled
           ? await runWithBoundedTime(
-            (boundedSignal) => executeToolOnce(toolUse, boundedSignal),
+            (boundedSignal) => executeToolOnce(executionToolUse, boundedSignal),
             { signal, timeoutMs: Math.max(1, remaining), timeoutCode: 'managed_task_timeout', phase: 'tool' },
           )
-          : await executeToolOnce(toolUse, signal);
+          : await executeToolOnce(executionToolUse, signal);
         const inventory = inventoryProtocolTags(output);
         if (inventory.total > 0) {
           await onDiagnostic('managed_tool_result_protocol_inventory', {
@@ -1717,6 +1858,7 @@ export async function runManagedLoop(initialRequest, {
           content: renderManagedToolResult(toolUse.name, neutralOutput),
         };
       } catch (error) {
+        if (toolAuthorization !== null && (signal?.aborted || error?.name === 'AbortError')) throw error;
         if (error instanceof HttpError && error.code === 'managed_task_timeout') throw error;
         if (!(error instanceof HttpError)) throw error;
         const canonical = normalizeManagedToolName(toolUse.name);

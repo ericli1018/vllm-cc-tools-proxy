@@ -114,28 +114,28 @@ test('V0.29.59 interrupted text-only stream is not misclassified as malformed to
   await assert.rejects(async () => { for await (const _ of adapted.body) {} }, err => err.code === 'vllm_invalid_stream');
 });
 
-test('V0.29.74: inline system role after user is hoisted into OpenAI system context', () => {
+test('V0.29.74: inline system role after user stays in position', () => {
   const converted = toOpenAIRequest({ model: 'DeepSeek-V4.1-Flash-1017', stream: true, messages: [
     { role: 'user', content: 'write code' },
     { role: 'system', content: 'runtime policy' },
   ] });
-  assert.deepEqual(converted.messages.map(message => message.role), ['system', 'user']);
-  assert.equal(converted.messages[0].content, 'runtime policy');
-  assert.deepEqual(converted.messages[1].content, [{ type: 'text', text: 'write code' }]);
+  assert.deepEqual(converted.messages.map(message => message.role), ['user', 'system']);
+  assert.equal(converted.messages[1].content, 'runtime policy');
+  assert.deepEqual(converted.messages[0].content, [{ type: 'text', text: 'write code' }]);
 });
 
-test('V0.29.74: top-level and inline system blocks are preserved in one leading system message', () => {
+test('V0.29.74: top-level and inline system blocks retain chronological positions', () => {
   const converted = toOpenAIRequest({ model: 'm', system: [{ type: 'text', text: 'top-level policy' }], messages: [
     { role: 'user', content: 'question' },
     { role: 'system', content: [{ type: 'text', text: 'late policy A' }, { type: 'text', text: 'late policy B' }] },
     { role: 'assistant', content: 'answer' },
     { role: 'system', content: 'additional policy' },
   ] });
-  assert.deepEqual(converted.messages.map(message => message.role), ['system', 'user', 'assistant']);
+  assert.deepEqual(converted.messages.map(message => message.role), ['system', 'user', 'system', 'assistant', 'system']);
   assert.match(converted.messages[0].content, /top-level policy/);
-  assert.match(converted.messages[0].content, /late policy A/);
-  assert.match(converted.messages[0].content, /late policy B/);
-  assert.match(converted.messages[0].content, /additional policy/);
+  assert.match(converted.messages[2].content, /late policy A/);
+  assert.match(converted.messages[2].content, /late policy B/);
+  assert.match(converted.messages[4].content, /additional policy/);
   assert.deepEqual(converted.messages[1].content, [{ type: 'text', text: 'question' }]);
 });
 

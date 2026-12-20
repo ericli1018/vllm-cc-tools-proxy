@@ -249,8 +249,8 @@ test('V0.29.74 HTTP: Claude Code nonstream request with inline system reaches Op
   assert.equal(response.status, 200);
   assert.equal((await response.json()).content[0].text, 'ok');
   assert.equal(seen.length, 1);
-  assert.deepEqual(seen[0].messages.map(m => m.role), ['system', 'user']);
-  assert.equal(seen[0].messages[0].content, 'injected policy');
+  assert.deepEqual(seen[0].messages.map(m => m.role), ['user', 'system']);
+  assert.equal(seen[0].messages[1].content, 'injected policy');
 });
 
 test('V0.29.74 HTTP: managed streaming with inline system and declared tools reaches OpenAI backend', async t => {
@@ -271,7 +271,26 @@ test('V0.29.74 HTTP: managed streaming with inline system and declared tools rea
   assert.match(wire, /managed reply/);
   assert.match(wire, /event: message_stop/);
   assert.equal(seen.length, 1);
-  assert.deepEqual(seen[0].messages.map(m => m.role), ['system', 'user']);
-  assert.equal(seen[0].messages[0].content, 'runtime policy');
+  assert.deepEqual(seen[0].messages.map(m => m.role), ['user', 'system']);
+  assert.equal(seen[0].messages[1].content, 'runtime policy');
   assert.equal(seen[0].tools[0].function.name, 'web_search');
+});
+
+test('V0.29.87 HTTP historical reminder normalization and token count share the same prefix', async t => {
+  const seen = [];
+  const backend = await serve(async (req,res) => {
+    seen.push(await reqBody(req));
+    res.writeHead(200, {'content-type':'application/json'});
+    res.end(JSON.stringify(req.url.endsWith('/tokenize') ? {count:42} : {id:'r',model:'local-model',choices:[{finish_reason:'stop',message:{role:'assistant',content:'ok'}}],usage:{prompt_tokens:42,completion_tokens:1}}));
+  });
+  const proxy = await serve(createProxyServer({...options(backend.url),runtimeClockEnabled:false}).listeners('request')[0]);
+  t.after(async()=>{await close(proxy.server);await close(backend.server);});
+  const reminder = '<system-reminder>policy</system-reminder>';
+  const body = text => ({model:'alias',max_tokens:128,stream:false,messages:[{role:'user',content:[{type:'text',text}]}]});
+  const send = (b,path='/v1/messages')=>fetch(proxy.url+path,{method:'POST',headers:{'content-type':'application/json','x-claude-code-session-id':'prefix-test'},body:JSON.stringify(b)});
+  const a=await send(body(reminder+'\n'));assert.equal(a.status,200);await a.json();
+  const b=body('\n'+reminder);b.messages.push({role:'assistant',content:'ok'},{role:'user',content:'next'});
+  const c=await send(b,'/v1/messages/count_tokens');assert.equal(c.status,200);await c.json();
+  const d=await send(b);assert.equal(d.status,200);await d.json();
+  assert.equal(seen.length,3);assert.deepEqual(seen[0].messages[0],seen[1].messages[0]);assert.deepEqual(seen[1].messages,seen[2].messages);
 });

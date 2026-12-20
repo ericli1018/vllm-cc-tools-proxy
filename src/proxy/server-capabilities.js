@@ -1,10 +1,34 @@
 import crypto from 'node:crypto';
+import { HttpError } from '../lib/http.js';
 
 const NATIVE_WEB_SEARCH = /^web_search_[0-9]{8}$/;
 const NATIVE_WEB_FETCH = /^web_fetch_[0-9]{8}$/;
 const TOOL_SEARCH = /^tool_search_tool_(regex|bm25)(?:_[0-9]{8})?$/;
 const CODE_EXECUTION = /^code_execution(?:_[0-9]{8})?$/;
 const ADVISOR = /^advisor(?:_[0-9]{8})?$/;
+const CLIENT_TOOL = /^(?:custom|(?:computer|bash|text_editor|memory)_[0-9]{8})$/;
+
+// A local reviewer cannot undo a native server tool that already ran at the
+// inference provider. Only known client tools and our pre-execution bridges
+// may enter the local-review generation lane. Unknown future server tools
+// require an explicit implementation before they can be enabled here.
+export function assertLocalSafeguardsExecutionSupported(request) {
+  const remoteServers = request?.mcp_servers;
+  const hasRemoteServers = remoteServers != null
+    && (!Array.isArray(remoteServers) || remoteServers.length > 0);
+  const unsupportedTool = (Array.isArray(request?.tools) ? request.tools : []).some(tool => {
+    const type = tool?.type;
+    if (type === undefined || type === null || type === '') return false;
+    if (typeof type !== 'string') return true;
+    const classified = requestDefinition(tool);
+    return classified ? !['bridged', 'local_bridge'].includes(classified.status) : !CLIENT_TOOL.test(type);
+  });
+  if (hasRemoteServers || unsupportedTool) {
+    throw new HttpError(400, 'Local safeguards require client tools or Proxy-bridged Web/ToolSearch tools. Native server execution requires safeguard passthrough.', {
+      code: 'local_safeguards_unsupported_server_tool', retryable: false,
+    });
+  }
+}
 
 function sha256(value) {
   return crypto.createHash('sha256').update(String(value ?? ''), 'utf8').digest('hex');
