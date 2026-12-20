@@ -1,3 +1,4 @@
+import { cacheUsage } from '../proxy/classifier-purpose.js';
 import { HttpError } from '../lib/http.js';
 import { Semaphore } from '../concurrency/semaphore.js';
 import { buildUpstreamUrl } from '../proxy/bypass.js';
@@ -330,7 +331,7 @@ function transcriptFor(messages, runtimeMessages, settings, budget) {
 function makeBody(request, context, tools, runtimeMessages, settings) {
   const environment = visitJson(context, { copy: true, limit: settings.maxInputChars });
   const pending = tools.map(({ id, name, input }) => ({ id, name, input }));
-  const evidence = { environment, pending_tool_calls: pending, transcript: {} };
+  const evidence = { environment, transcript: {}, pending_tool_calls: pending };
   const minimum = POLICY.length + JSON.stringify(evidence).length;
   if (minimum > settings.maxInputChars) throw new ReviewFailure('input_too_long', 'input_limit');
   const budget = Math.min(settings.transcriptCharBudget, settings.maxInputChars - minimum + 2);
@@ -632,6 +633,7 @@ export function createLocalSafeguardsReviewer(settings, { fetchImpl = globalThis
       const payload = await readBoundedResponse(response, config.maxResponseBytes, controller.signal);
       check();
       if (!response.ok) throw responseFailure(payload, response.status);
+      emit(onEvent, 'safeguards_cache_usage', cacheUsage(payload.usage, config.protocol));
       const verdicts = parseVerdicts(classifierText(payload, config.protocol), complete);
       return done(resultsFor(tools, verdicts));
     } catch (error) {

@@ -1,3 +1,5 @@
+import { systemMessageText } from '../proxy/system-message-text.js';
+
 const MAX_OUTPUT_TOKENS = 16384;
 const COMPACT_TIMEOUT_MS = 900_000;
 
@@ -35,10 +37,14 @@ function contentText(content) {
 
 export function normalizeCompactMessages(request) {
   const messages = [];
-  const system = contentText(request?.system).trim();
+  const system = request?.system == null ? '' : systemMessageText(request.system);
   if (system) messages.push({ role: 'system', content: system });
   for (const message of Array.isArray(request?.messages) ? request.messages : []) {
-    if (!['user', 'assistant', 'system'].includes(message?.role)) continue;
+    if (message?.role === 'system' || message?.role === 'developer') {
+      messages.push({ role: message.role, content: systemMessageText(message.content) });
+      continue;
+    }
+    if (!['user', 'assistant'].includes(message?.role)) continue;
     const content = contentText(message.content).trim();
     if (!content) continue;
     messages.push({ role: message.role, content });

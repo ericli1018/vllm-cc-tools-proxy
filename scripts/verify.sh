@@ -112,8 +112,8 @@ const source = fs.readFileSync('src/proxy/progress.js', 'utf8');
 const runtime = source.slice(source.indexOf('export class ProgressStream'));
 if (runtime.includes('VLLMCCP:v1:') || runtime.includes('INVISIBLE_SEPARATOR')) process.exit(1);
 NODE
-test "$(node -p "require('./package.json').version")" = '0.29.87'
-test "$(node --input-type=module -e "import('./src/version.js').then((m) => process.stdout.write(m.VERSION))")" = '0.29.87'
+test "$(node -p "require('./package.json').version")" = '0.29.88'
+test "$(node --input-type=module -e "import('./src/version.js').then((m) => process.stdout.write(m.VERSION))")" = '0.29.88'
 
 
 test -f src/i18n/response-language.js
@@ -542,7 +542,7 @@ grep -Fq 'final_language_repair_echo_detected' src/proxy/final-language-gate.js
 grep -Fq 'final_language_repair_retry' src/proxy/final-language-gate.js
 grep -Fq '<TRANSLATE_SOURCE>' src/services/final-language-repair.js
 grep -Fq 'completedModelOutputBytes' src/services/proxy-server.js
-test "$(node -p "require('./package-lock.json').version")" = '0.29.87'
+test "$(node -p "require('./package-lock.json').version")" = '0.29.88'
 
 # V0.2.28.17 semantic model output telemetry
  test -f change_log/V0.2.28.17-更新說明.md
@@ -1402,9 +1402,10 @@ grep -Fq 'thinking_budget_format' .env.example
 test -f docs/TENSORFOLD_THINKING_BUDGET_v0.29.73.md
 test -f change_log/V0.29.73-TensorFold_Thinking_Budget_實作與驗證報告.md
 
-# V0.29.74: OpenAI adapter accepts text-only system history and preserves order.
-grep -Fq "if (msg.role === 'system')" src/services/openai-upstream-adapter.js
-grep -Fq "messages.unshift({ role: 'system'" src/services/openai-upstream-adapter.js
+# V0.29.74/87: preserve text-only system/developer history in place (no hoisting).
+grep -Fq "if (msg.role === 'system' || msg.role === 'developer')" src/services/openai-upstream-adapter.js
+grep -Fq 'messages.push({ role: msg.role, content: systemMessageText(msg.content) })' src/services/openai-upstream-adapter.js
+! grep -Fq "messages.unshift({ role: 'system'" src/services/openai-upstream-adapter.js
 test -f change_log/V0.29.74-OpenAI_System_Role_修正與驗證.md
 node --test --test-name-pattern='V0.29.74' test/openai-upstream-adapter.test.js test/openai-http-integration.test.js
 
@@ -1499,8 +1500,13 @@ for name in SAFEGUARDS_MODE SAFEGUARDS_REVIEW_URL SAFEGUARDS_REVIEW_MODEL SAFEGU
 done
 node --test test/v02986-safeguards-config.test.js test/v02986-safeguards-reviewer.test.js test/v02986-safeguards-session.test.js test/v02986-safeguards-managed.test.js test/v02986-safeguards-http.test.js test/v02986-safeguards-pass-through.test.js
 
-# V0.29.87 prefix stabilization
- test -f src/proxy/prefix-stabilizer.js
- test -f test/v02987-prefix-stabilizer.test.js
- test -f docs/PREFIX_STABILIZATION_v0.29.87.md
- grep -Fq 'PREFIX_STABILIZATION_MODE' compose.yaml
+# V0.29.87: backend-agnostic prefix stabilization and preserved instruction roles.
+test -f src/proxy/prefix-stabilizer.js
+test -f src/proxy/system-message-text.js
+test -f docs/PREFIX_STABILIZATION_v0.29.87.md
+test -f change_log/V0.29.87-Prefix_Stabilizer.md
+grep -q '^PREFIX_STABILIZATION_ENABLED=true$' .env.example
+grep -q '^PREFIX_STABILIZATION_MODE=safe$' .env.example
+grep -q '^      PREFIX_STABILIZATION_ENABLED:' compose.yaml
+grep -q '^      PREFIX_STABILIZATION_MODE:' compose.yaml
+node --test test/v02987-prefix-stabilizer.test.js test/v02987-prefix-http.test.js

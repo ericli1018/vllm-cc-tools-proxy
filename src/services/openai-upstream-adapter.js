@@ -1,6 +1,7 @@
 // Base-model protocol boundary: Anthropic Messages <-> OpenAI Chat Completions.
 // Deliberately does not modify the public Claude Code /v1/messages contract.
 import { HttpError } from '../lib/http.js';
+import { systemMessageText } from '../proxy/system-message-text.js';
 
 const textOf = (v) => typeof v === 'string' ? v : Array.isArray(v) ? v.filter(x => x?.type === 'text').map(x => x.text || '').join('\n') : '';
 
@@ -52,20 +53,18 @@ function reasoningOf(value) {
 
 export function toOpenAIRequest(request, options = {}) {
   const messages = [];
-  // Preserve chronological system guidance; never hoist late instructions.
-  if (request.system) {
-    const text = textOf(request.system);
+  // Top-level system belongs at the beginning. Historical system/developer
+  // messages retain their own role and position; hoisting them changes both
+  // instruction scope and every earlier prefix token when new guidance arrives.
+  if (request.system != null) {
+    const text = systemMessageText(request.system);
     if (text) messages.push({ role: 'system', content: text });
   }
   for (const msg of request.messages || []) {
     const blocks = typeof msg.content === 'string' ? [{ type: 'text', text: msg.content }] : (msg.content || []);
     if (!Array.isArray(blocks)) throw new HttpError(400, 'Unsupported Anthropic message content.', { code: 'unsupported_content' });
-    if (msg.role === 'system') {
-      if (blocks.some(block => block?.type !== 'text' || typeof block.text !== 'string')) {
-        throw new HttpError(400, 'OpenAI upstream requires text-only system messages.', { code: 'unsupported_content' });
-      }
-      const text = blocks.map(block => block.text).join('\n');
-      if (text) messages.push({ role: 'system', content: text });
+    if (msg.role === 'system' || msg.role === 'developer') {
+      messages.push({ role: msg.role, content: systemMessageText(msg.content) });
     } else if (msg.role === 'assistant') {
       if (blocks.some(x => ['server_tool_use', 'tool_search_tool_result'].includes(x?.type))) {
         throw new HttpError(400, 'Tool Search history must be validated and materialized before OpenAI conversion.', { code: 'tool_reference_unconverted' });
@@ -136,6 +135,13 @@ function parsedArgs(value, toolName = '') {
     });
   }
 }
+function anthropicUsage(usage) {
+  const total = usage?.prompt_tokens || 0;
+  const cached = usage?.prompt_tokens_details?.cached_tokens;
+  const known = Number.isSafeInteger(cached) && cached >= 0 && cached <= total;
+  return { input_tokens: known ? total-cached : total, output_tokens: usage?.completion_tokens || 0,
+    ...(known ? { cache_read_input_tokens: cached, cache_creation_input_tokens: 0 } : {}) };
+}
 const stopping = (reason, hasTools) => hasTools || reason === 'tool_calls' ? 'tool_use' : reason === 'length' ? 'max_tokens' : 'end_turn';
 export function toAnthropicMessage(payload, model = '') {
   const choice = payload.choices?.[0] || {};
@@ -146,7 +152,7 @@ export function toAnthropicMessage(payload, model = '') {
   const body = typeof msg.content === 'string' ? msg.content : textOf(msg.content);
   if (body) content.push({ type: 'text', text: body });
   for (const call of msg.tool_calls || []) content.push({ type: 'tool_use', id: call.id, name: call.function?.name, input: parsedArgs(call.function?.arguments, call.function?.name) });
-  return { id: payload.id || `msg_${Date.now()}`, type: 'message', role: 'assistant', model: payload.model || model, content, stop_reason: stopping(choice.finish_reason, Boolean(msg.tool_calls?.length)), stop_sequence: null, usage: { input_tokens: payload.usage?.prompt_tokens || 0, output_tokens: payload.usage?.completion_tokens || 0 } };
+  return { id: payload.id || `msg_${Date.now()}`, type: 'message', role: 'assistant', model: payload.model || model, content, stop_reason: stopping(choice.finish_reason, Boolean(msg.tool_calls?.length)), stop_sequence: null, usage: anthropicUsage(payload.usage) };
 }
 const event = (type, data) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
 function createMessageStream(payload, model) {
@@ -266,7 +272,7 @@ async function* translateOpenAIStream(source, model) {
     parsedArgs(tool.arguments, tool.name);
     yield emit('content_block_stop', { type: 'content_block_stop', index: tool.index });
   }
-  yield emit('message_delta', { type: 'message_delta', delta: { stop_reason: stopping(finishReason, tools.size > 0), stop_sequence: null }, usage: { output_tokens: usage?.completion_tokens ?? 0, ...(usage?.prompt_tokens != null ? { input_tokens: usage.prompt_tokens } : {}) } });
+  yield emit('message_delta', { type: 'message_delta', delta: { stop_reason: stopping(finishReason, tools.size > 0), stop_sequence: null }, usage: usage?.prompt_tokens != null ? anthropicUsage(usage) : { output_tokens: usage?.completion_tokens ?? 0 } });
   yield emit('message_stop', { type: 'message_stop' });
 }
 

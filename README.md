@@ -1,8 +1,25 @@
 # VLLM-CC-TOOLS-PROXY
 
-## V0.29.87 Prefix Stabilization
+## V0.29.88 Auto Mode Cache Compatibility
 
-Backend-independent historical reminder outer-whitespace stabilization, prefix audit, chronological inline system conversion and compact system preservation. See [configuration and limitations](docs/PREFIX_STABILIZATION_v0.29.87.md).
+See [configuration and limitations](docs/AUTO_MODE_CACHE_v0.29.88.md). Explicit classifier alias opt-in, model-scoped prefix registry, local review evidence ordering and cache usage accounting.
+
+## V0.29.87 Backend-agnostic Prefix Stabilizer
+
+The Claude Code Messages ingress can now restore the last proven-equivalent reminder layout for an identified session **before** local/native Safeguards, Runtime Clock and media processing. The same stage is used by Messages token counting and inference regardless of the selected backend.
+
+```dotenv
+PREFIX_STABILIZATION_ENABLED=true
+PREFIX_STABILIZATION_MODE=safe
+```
+
+- `safe` restores only standalone, byte-identical reminder tags in the same order, role, message scope and opaque content anchors. It repairs outer LF/CRLF drift and splitting/merging/repartitioning of adjacent reminder-only blocks. It never moves instructions across message/role boundaries, edits changed reminders, removes arbitrary tags, or changes tool arguments, media, cache-control or permission metadata. A changed top-level system or the first divergent history message stops restoration beyond that point.
+- `audit` reports proven candidates without rewriting; `off` or `PREFIX_STABILIZATION_ENABLED=false` disables state and normalization. A compact count probe does not reset state; an actual compact request clears the old baseline. Anonymous requests do not share state. The bounded, process-local registry stores hashes and layout delimiters, not raw prompt bodies, and is cleared on restart.
+- Independently of mode, the Anthropic-to-OpenAI adapter now preserves each historical system/developer message in its original position instead of hoisting it into a leading system prompt. Dedicated vLLM and Ollama compact also retain these messages instead of omitting them. This supersedes the historical v0.29.74 hoisting behavior. Unsupported non-text system contents fail explicitly; backends whose templates reject late system/developer roles may still reject such requests.
+- Existing Compact routing, wildcard route matching, Safeguards, media budgets and model selection remain unchanged. Direct public Chat Completions and tokenizer forwarding are not normalized; reverse OpenAI-to-Anthropic conversion still rejects unsupported inline instruction roles.
+- No new dependency or persistent storage. This is a prompt-prefix stability improvement, not a guarantee of GPU cache hits or a mechanism to strip tags emitted by a model.
+
+See [configuration and operating boundaries](docs/PREFIX_STABILIZATION_v0.29.87.md) and [release notes](change_log/V0.29.87-Prefix_Stabilizer.md).
 
 ## V0.29.86 Local Safeguards Reviewer
 

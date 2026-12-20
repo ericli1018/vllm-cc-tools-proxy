@@ -1,4 +1,4 @@
-import { PrefixStabilizer } from '../proxy/prefix-stabilizer.js';
+import { isClassifierRequest, cacheUsage } from '../proxy/classifier-purpose.js';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -46,6 +46,7 @@ import { isExplicitVllmBusyResponse, waitForRetry } from './base-busy-retry.js';
 import { VERSION } from '../version.js';
 import { RuntimeTelemetry } from '../proxy/runtime-telemetry.js';
 import { RuntimeClockRegistry, injectRuntimeClockReminder } from '../proxy/runtime-clock.js';
+import { PrefixStabilizer, prefixSessionKey } from '../proxy/prefix-stabilizer.js';
 import {
   DirectedVisualStore,
   buildDirectedPlanningRequest,
@@ -180,7 +181,7 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
   const selectedBaseModel = selectBaseModel(request?.model, selectedRoute.model);
   // Runtime context is normalized once at client-request ingress. Never refresh it
   // here: this function can run multiple times during one managed interaction.
-  const outbound = applyMediaHistoryBudget(request, config, selectedRoute);
+  const outbound = baseRouteContext.getStore()?.classifier ? { request } : applyMediaHistoryBudget(request, config, selectedRoute);
   const upstreamRequest = rewriteBaseRequest(outbound.request, selectedRoute.model);
   log(config, 'info', 'base_model_selected', {
     client_model: String(request?.model || ''),
@@ -710,8 +711,8 @@ export function createProxyServer(config, dependencies = {}) {
   });
   const admission = dependencies.admission || new AdmissionController(defaultConcurrency(config));
   const runtimeTelemetry = dependencies.runtimeTelemetry || new RuntimeTelemetry();
-  const prefixStabilizer = new PrefixStabilizer();
   const runtimeClockRegistry = dependencies.runtimeClockRegistry || new RuntimeClockRegistry();
+  const prefixStabilizer = dependencies.prefixStabilizer || new PrefixStabilizer();
   // Session-local, process-memory only; bounded to avoid unbounded tool-result retention.
   const sessionToolLedgers = new Map();
   const sessionLedgerTtlMs = 30 * 60 * 1000;
@@ -1434,24 +1435,47 @@ export function createProxyServer(config, dependencies = {}) {
       const mediaConfig = mediaConfigForRoute(pinnedBaseRoute, config, { countOnly: messagesPath === '/v1/messages/count_tokens' });
       const clientModelAlias = pinnedBaseRoute.clientModelAlias ?? pinnedBaseRoute.alias ?? '';
       baseRouteContext.enterWith({ route: pinnedBaseRoute, requestId, clientModelAlias });
-      // A review applies to the upstream's exact tool calls and conversation.
-      // Keep this lane before clock/media/protocol edits and every managed tool,
-      // recovery, language repair, and completion probe. Only model routing changes.
+      // Normalize the client history once, before safeguards, clock, media and
+      // adapter selection. Counts and generation use the same session baseline.
+      // The native review lane still bypasses all later transformations.
       const hasSafeguards = hasSafeguardsRequest(original);
-      const prefixMode = config.prefixStabilizationEnabled === false ? 'off' : (config.prefixStabilizationMode || 'safe');
-      const prefixSession = claudeCodeSessionId(req.headers, original);
-      const prefix = prefixStabilizer.apply(original, {
-        key: prefixSession ? JSON.stringify([prefixSession, original.model, pinnedBaseRoute.url, pinnedBaseRoute.model, hasSafeguards ? (localSafeguardsReviewer ? 'local' : 'native') : 'ordinary']) : '',
-        mode: hasSafeguards && !localSafeguardsReviewer && prefixMode !== 'off' ? 'audit' : prefixMode,
-        commit: messagesPath === '/v1/messages',
+      const classifier = isClassifierRequest(original, config.classifierAliases || [], hasSafeguards)
+        && !classifyClaudeCodeCompactRequest(original).compact;
+      if (classifier) {
+        baseRouteContext.enterWith({ route: pinnedBaseRoute, requestId, clientModelAlias, classifier: true });
+        const started = Date.now();
+        const payload = await callUpstreamJson(original, config, req.headers, abortController.signal, messagesPath);
+        log(config, 'info', 'classifier_cache_usage', { requestId, request_purpose: 'classifier',
+          count_tokens: messagesPath.endsWith('/count_tokens'), elapsed_ms: Date.now()-started,
+          ...cacheUsage(payload.usage, 'anthropic'), cache_control_transport: pinnedBaseRoute.protocol === 'openai' ? 'unsupported' : 'preserved' });
+        completed = true;
+        return sendJson(res, 200, payload);
+      }
+      const prefixKey = prefixSessionKey(req.headers, original, JSON.stringify([
+        'messages', hasSafeguards ? 'safeguards' : 'general', original.model, pinnedBaseRoute.url, pinnedBaseRoute.model, pinnedBaseRoute.protocol,
+      ]));
+      let prefixResult = prefixStabilizer.stabilize(original, {
+        key: prefixKey,
+        enabled: config.prefixStabilizationEnabled !== false,
+        mode: config.prefixStabilizationMode || 'safe',
         compact: classifyClaudeCodeCompactRequest(original).compact,
+        countOnly: messagesPath.endsWith('/count_tokens'),
       });
-      if (prefixMode !== 'off' && prefixSession) log(config, 'info', 'prefix_stability_observed', {
-        requestId, reason: prefix.reason, first_changed_message: prefix.first_changed_message,
-        normalized_blocks: prefix.normalized_blocks, count_tokens: messagesPath.endsWith('/count_tokens'),
-      });
-      if (prefix.changed) { original = prefix.request; rawBody = Buffer.from(JSON.stringify(original)); }
-
+      if (prefixResult.changed) {
+        const normalizedBody = Buffer.from(JSON.stringify(prefixResult.request));
+        if (normalizedBody.length > config.limits.maxRequestBytes) {
+          prefixStabilizer.delete(prefixKey);
+          prefixResult = { request: original, changed: false, event: { mode: prefixResult.event.mode, reason: 'request_limit' } };
+        } else {
+          original = prefixResult.request;
+          rawBody = normalizedBody;
+        }
+      }
+      if (!['off', 'no_session'].includes(prefixResult.event.reason)) {
+        log(config, 'info', 'prefix_stabilization', { requestId, count_tokens: messagesPath.endsWith('/count_tokens'), ...prefixResult.event });
+      }
+      // A native review applies to the exact normalized conversation and tool
+      // calls. No later clock/media/protocol edits or managed execution here.
       if (hasSafeguards && !localSafeguardsReviewer) {
         requestStage = 'safeguards_pass_through';
         const compact = messagesPath === '/v1/messages'
@@ -1678,8 +1702,8 @@ export function createProxyServer(config, dependencies = {}) {
             ]),
         ),
       };
-      let requestRewritten = mediaHistoryRewritten || runtimeClockRewritten || prefix.changed;
-      let historyRewritten = mediaHistoryRewritten || runtimeClockRewritten || prefix.changed;
+      let requestRewritten = prefixResult.changed || mediaHistoryRewritten || runtimeClockRewritten;
+      let historyRewritten = mediaHistoryRewritten || runtimeClockRewritten;
       let cleanedMessages = original.messages;
       if (hasProgressHistory(cleanedMessages)) {
         cleanedMessages = stripProgressHistory(cleanedMessages);

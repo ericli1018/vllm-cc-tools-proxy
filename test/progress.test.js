@@ -283,22 +283,26 @@ test('upstream progress remains open through first-event wait and heartbeat stop
   assert.equal(progress.semanticHeartbeatTimer, null);
 });
 
-test('V0.29.40 pre-threshold progress buffers every state and flushes them in order at the visibility threshold', async () => {
+test('V0.29.40 pre-threshold progress buffers every state and flushes them in order at the visibility threshold', async (t) => {
+  // Drive the 30ms boundary deterministically even on a loaded test host.
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2026-12-20T00:00:00Z') });
   const response = new FakeResponse();
   const progress = new ProgressStream(response, {
     visibleAfterMs: 30,
     pingIntervalMs: 60_000,
     heartbeatIntervalMs: 60_000,
   });
+  t.after(() => progress.stop());
   await progress.open();
   await progress.update('legacy 狀態 A', { force: true, details: mediaState('a', '狀態 A') });
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  t.mock.timers.tick(10);
   await progress.update('legacy 狀態 B', { force: true, details: mediaState('b', '狀態 B') });
 
   const beforeThreshold = response.chunks.join('');
   assert.doesNotMatch(beforeThreshold, /狀態 A|狀態 B/);
 
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  t.mock.timers.tick(20);
+  await progress.pendingRelease;
   await progress.closeProgress();
   await progress.stop();
 
