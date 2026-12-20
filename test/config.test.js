@@ -339,7 +339,7 @@ test('V0.29.8 bumps visual and evidence cache generations for crop terminal reco
 test('V0.2.28.10 Context Compact Model ENV supports independent vLLM and Ollama providers', () => {
   const disabled = loadConfig({ VLLM_BASE_URL: 'http://base:8000' });
   assert.deepEqual(disabled.contextCompact, {
-    enabled: false, provider: 'vllm', url: '', model: '', apiKey: '', think: false,
+    enabled: false, provider: 'vllm', url: '', model: '', apiKey: '', think: false, maxOutputTokens: 0,
   });
 
   const ollama = loadConfig({
@@ -357,6 +357,7 @@ test('V0.2.28.10 Context Compact Model ENV supports independent vLLM and Ollama 
     model: 'qwen3.6:27b-q4_K_M-cc',
     apiKey: 'compact-secret',
     think: true,
+    maxOutputTokens: 0,
   });
 
   assert.throws(() => loadConfig({ VLLM_BASE_URL: 'http://base:8000', CONTEXT_COMPACT_URL: 'http://x:1' }), /CONTEXT_COMPACT_MODEL/);

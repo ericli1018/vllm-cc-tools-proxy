@@ -19,6 +19,7 @@ import { describeFinalAnthropicProgress, emitFinalAnthropicResponse, emitSseErro
 import { collectAnthropicMessageFromSse } from '../proxy/anthropic-sse-collector.js';
 import { classifyMessagesRequest } from '../proxy/managed-detector.js';
 import { classifyClaudeCodeCompactRequest, prepareClaudeCodeCompactRequest } from '../proxy/context-compact-detector.js';
+import { applyCompactOutputBudget, compactOutputPolicy } from '../proxy/context-compact-budget.js';
 import { forwardTransparent } from '../proxy/bypass.js';
 import { forwardChatCompletions, routedModelList, isOpenAIClientPath, openAIErrorBody, sendOpenAIError } from './chat-completions.js';
 import { createProxyAuthenticator, isPublicHealthRequest, stripProxyCredentials } from '../proxy/api-auth.js';
@@ -234,7 +235,7 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
 
     if (!retryBusy || ![429, 503].includes(response.status)) {
       forwardChunks = true;
-      if (openaiBackend && response.ok) response = await adaptOpenAIResponse(response, upstreamRequest);
+      if (openaiBackend && response.ok) response = await adaptOpenAIResponse(response, upstreamRequest, { compact: baseRouteContext.getStore()?.compact === true });
       if (hadBusyRejection && typeof onBusyEvent === 'function') {
         await onBusyEvent('accepted', {
           attempt,
@@ -1500,7 +1501,8 @@ export function createProxyServer(config, dependencies = {}) {
           safeguards_pass_through: true,
         });
         await forwardSafeguardedMessages(req, res, config, {
-          request: original, route: safeguardedRoute, signal: abortController.signal,
+          request: compact ? applyCompactOutputBudget(original, compactOutputPolicy(safeguardedRoute, config)) : original,
+          route: safeguardedRoute, signal: abortController.signal,
           path: messagesPath, clientModelAlias,
           onEvent: (event, fields) => log(config, fields?.results_present === false ? 'warn' : 'info', event, { requestId, ...fields }),
         });
@@ -1766,7 +1768,9 @@ export function createProxyServer(config, dependencies = {}) {
           phase: 'compact',
           detail: config.contextCompact?.model || original.model || '',
         });
-        const compactRequest = prepareClaudeCodeCompactRequest(original);
+        const compactRoute = selectCompactRoute(pinnedBaseRoute, config);
+        const outputPolicy = compactOutputPolicy(compactRoute, config);
+        const compactRequest = applyCompactOutputBudget(prepareClaudeCodeCompactRequest(original), outputPolicy);
         const removedToolCount = Array.isArray(original.tools) ? original.tools.length : 0;
         const externalCompactEnabled = !pinnedBaseRoute.alias && Boolean(config.contextCompact?.enabled);
         log(config, 'info', 'context_compact_request_detected', {
@@ -1777,6 +1781,9 @@ export function createProxyServer(config, dependencies = {}) {
           stream: original.stream === true,
           removed_tool_count: removedToolCount,
           external_backend_enabled: externalCompactEnabled,
+          requested_max_tokens: original.max_tokens ?? null,
+          compact_output_override: outputPolicy,
+          effective_max_tokens: compactRequest.max_tokens ?? null,
           ...(externalCompactEnabled ? {
             compact_provider: config.contextCompact.provider,
             compact_model: config.contextCompact.model,
@@ -1785,7 +1792,6 @@ export function createProxyServer(config, dependencies = {}) {
         });
 
         const forwardSelectedCompact = async () => {
-          const compactRoute = selectCompactRoute(pinnedBaseRoute, config);
           log(config, 'info', 'context_compact_route_selected', {
             requestId, route_alias: pinnedBaseRoute.alias, upstream_model: compactRoute.model,
             protocol: compactRoute.protocol, compact_use_route: pinnedBaseRoute.compactUseRoute !== false,
@@ -1793,7 +1799,7 @@ export function createProxyServer(config, dependencies = {}) {
             dedicated_compact_overridden: Boolean(pinnedBaseRoute.alias && config.contextCompact?.enabled),
           });
           runtimeTelemetry.updateRequest(requestId, { phase: 'compact', detail: compactRoute.model || original.model || '' });
-          await baseRouteContext.run({ route: compactRoute, requestId, clientModelAlias }, async () => {
+          await baseRouteContext.run({ route: compactRoute, requestId, clientModelAlias, compact: true }, async () => {
             if (compactRequest.stream !== true) {
               const payload = await callUpstreamJson(compactRequest, config, req.headers, abortController.signal);
               await sendClientMessage(payload);
@@ -1867,7 +1873,7 @@ export function createProxyServer(config, dependencies = {}) {
           let compactResult = null;
           try {
             compactResult = await runContextCompact(compactRequest, {
-              config: config.contextCompact,
+              config: { ...config.contextCompact, maxOutputTokens: outputPolicy },
               signal: abortController.signal,
               onEvent: async (event, fields) => log(config, 'info', event, { requestId, ...fields }),
             });

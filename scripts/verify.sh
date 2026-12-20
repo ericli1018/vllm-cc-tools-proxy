@@ -112,8 +112,8 @@ const source = fs.readFileSync('src/proxy/progress.js', 'utf8');
 const runtime = source.slice(source.indexOf('export class ProgressStream'));
 if (runtime.includes('VLLMCCP:v1:') || runtime.includes('INVISIBLE_SEPARATOR')) process.exit(1);
 NODE
-test "$(node -p "require('./package.json').version")" = '0.29.89'
-test "$(node --input-type=module -e "import('./src/version.js').then((m) => process.stdout.write(m.VERSION))")" = '0.29.89'
+test "$(node -p "require('./package.json').version")" = '0.29.90'
+test "$(node --input-type=module -e "import('./src/version.js').then((m) => process.stdout.write(m.VERSION))")" = '0.29.90'
 
 
 test -f src/i18n/response-language.js
@@ -542,7 +542,7 @@ grep -Fq 'final_language_repair_echo_detected' src/proxy/final-language-gate.js
 grep -Fq 'final_language_repair_retry' src/proxy/final-language-gate.js
 grep -Fq '<TRANSLATE_SOURCE>' src/services/final-language-repair.js
 grep -Fq 'completedModelOutputBytes' src/services/proxy-server.js
-test "$(node -p "require('./package-lock.json').version")" = '0.29.89'
+test "$(node -p "require('./package-lock.json').version")" = '0.29.90'
 
 # V0.2.28.17 semantic model output telemetry
  test -f change_log/V0.2.28.17-更新說明.md
@@ -1510,3 +1510,11 @@ grep -q '^PREFIX_STABILIZATION_MODE=safe$' .env.example
 grep -q '^      PREFIX_STABILIZATION_ENABLED:' compose.yaml
 grep -q '^      PREFIX_STABILIZATION_MODE:' compose.yaml
 node --test test/v02987-prefix-stabilizer.test.js test/v02987-prefix-http.test.js
+
+# V0.29.90: independent Compact output budget and explicit truncation fallback.
+grep -q '^COMPACT_MAX_OUTPUT_TOKENS=0$' .env.example
+grep -Fq 'COMPACT_MAX_OUTPUT_TOKENS: ${COMPACT_MAX_OUTPUT_TOKENS:-0}' compose.yaml
+test -f docs/COMPACT_TOKEN_BUDGET_v0.29.90.md
+test -f change_log/V0.29.90-Compact_Token_Budget.md
+! grep -Fq 'MAX_OUTPUT_TOKENS = 16384' src/services/context-compact-client.js
+node --test test/v02990-compact-budget.test.js

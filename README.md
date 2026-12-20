@@ -1,3 +1,19 @@
+## V0.29.90 Compact Token Budget
+
+The dedicated Compact worker no longer forces a 16,384-token output budget.
+
+```dotenv
+COMPACT_MAX_OUTPUT_TOKENS=0
+```
+
+- Default **0** follows the client's positive `max_tokens`; an omitted field remains omitted (the backend may default or reject). A positive value explicitly **replaces** the client's Compact output budget, rather than imposing a ceiling or changing the context window.
+- Optional route JSON integer `compact_max_output_tokens` overrides the global setting when Compact uses that route. Explicit zero follows the client even when the global value is positive. `compact_use_route=false` still selects the complete Base configuration and the global budget, not the matched alias's override.
+- Applies only to recognized Claude Code Compact inference on `/v1/messages`, including the dedicated vLLM/Ollama worker, effective Base/Route and safeguards-native/local Compact paths. Token counts, ordinary generation, classifier requests and other workers retain their original limits.
+- The dedicated worker rejects an explicitly token-truncated summary and invokes the existing Base fallback without exposing the partial summary as a successful result. Routed/transparent responses preserve an upstream token-limit stop reason (`max_tokens` for Anthropic, including translated OpenAI `length`); they do not retry or pretend the summary completed. The client receives the real stop reason and any partial output from streaming routed inference.
+- Backend limits and thinking budgets still apply. There is no automatic output-budget increase, context-window change, or guarantee that a real model produces a complete summary.
+
+See [configuration and fallback behavior](docs/COMPACT_TOKEN_BUDGET_v0.29.90.md).
+
 ## V0.29.89 candidate
 
 See [compatibility changes and limitations](change_log/V0.29.89-Reasoning_Compatibility.md). Set `REASONING_COMPAT_MODE=deepseek_v41` explicitly for DeepSeek V4.1 routes.

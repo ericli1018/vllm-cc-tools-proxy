@@ -1,6 +1,6 @@
 import { systemMessageText } from '../proxy/system-message-text.js';
 
-const MAX_OUTPUT_TOKENS = 16384;
+import { resolveCompactMaxTokens, isCompactTokenLimit } from '../proxy/context-compact-budget.js';
 const COMPACT_TIMEOUT_MS = 900_000;
 
 function stringify(value) {
@@ -70,15 +70,16 @@ export function contextCompactEndpoint(baseUrl, provider = 'vllm') {
 }
 
 export function buildContextCompactRequest(request, {
-  provider = 'vllm', model, think = false,
+  provider = 'vllm', model, think = false, maxOutputTokens = 0,
 } = {}) {
   const messages = normalizeCompactMessages(request);
+  const maxTokens = resolveCompactMaxTokens(request, maxOutputTokens);
   if (provider === 'ollama') {
     return {
       model,
       stream: false,
       think: Boolean(think),
-      options: { temperature: 0.1, num_predict: MAX_OUTPUT_TOKENS },
+      options: { temperature: 0.1, ...(maxTokens === undefined ? {} : { num_predict: maxTokens }) },
       messages,
     };
   }
@@ -86,7 +87,7 @@ export function buildContextCompactRequest(request, {
     model,
     stream: false,
     temperature: 0.1,
-    max_tokens: MAX_OUTPUT_TOKENS,
+    ...(maxTokens === undefined ? {} : { max_tokens: maxTokens }),
     chat_template_kwargs: {
       enable_thinking: Boolean(think),
       preserve_thinking: false,
@@ -102,7 +103,12 @@ function stripBackendThinking(value) {
   return text.trim();
 }
 
+function compactStopReason(payload, provider) {
+  return provider === 'ollama' ? payload?.done_reason : payload?.choices?.[0]?.finish_reason;
+}
+
 export function parseContextCompactResponse(payload, provider = 'vllm') {
+  if (isCompactTokenLimit(compactStopReason(payload, provider))) return '';
   const message = provider === 'ollama' ? payload?.message : payload?.choices?.[0]?.message;
   if (!message || typeof message !== 'object') return '';
   if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) return '';
@@ -133,6 +139,7 @@ export async function runContextCompact(request, {
     model: config.model,
     think: Boolean(config.think),
     message_count: body.messages.length,
+    max_output_tokens: provider === 'ollama' ? body.options.num_predict ?? null : body.max_tokens ?? null,
   });
   try {
     const timeoutSignal = AbortSignal.timeout(COMPACT_TIMEOUT_MS);
@@ -146,6 +153,9 @@ export async function runContextCompact(request, {
     catch { throw Object.assign(new Error('Compact backend returned invalid JSON.'), { code: 'invalid_json' }); }
     if (!response.ok) {
       throw Object.assign(new Error(payload?.error?.message || payload?.error || 'Compact backend rejected the request.'), { code: `http_${response.status}` });
+    }
+    if (isCompactTokenLimit(compactStopReason(payload, provider))) {
+      throw Object.assign(new Error('Compact backend exhausted its output token budget.'), { code: 'compact_output_truncated' });
     }
     const summary = parseContextCompactResponse(payload, provider);
     if (!summary) throw Object.assign(new Error('Compact backend returned empty visible content or a tool call.'), { code: 'empty_content' });

@@ -1,0 +1,41 @@
+{
+  "version": "0.29.90",
+  "base_version": "0.29.89",
+  "base_archive_sha256": "6b7fe6f9a4ca0e888e64c418b42943b69057725c94c776035d30e19caa2cf8f6",
+  "base_manifest_verified_files": 452,
+  "date": "2026-12-20",
+  "node": "v24.24.0",
+  "verification_script": {
+    "exit_code": 0,
+    "test_runs": 75,
+    "total_test_executions_including_repeated_historical_gates": 3949,
+    "failed": 0,
+    "docker_compose": "unavailable; static checks passed"
+  },
+  "full_regression": {
+    "tests": 1579,
+    "passed": 1579,
+    "failed": 0
+  },
+  "targeted": {
+    "tests": 83,
+    "passed": 83,
+    "failed": 0,
+    "new_compact_tests": 41
+  },
+  "syntax": {
+    "files": 207,
+    "status": "pass"
+  },
+  "initial_run": {
+    "tests": 1573,
+    "passed": 1572,
+    "failed": 1,
+    "cause": "Inherited v0.29.88 hard-coded status-line display regex in test/proxy-server.test.js. Updated to v0.29.90; focused rerun and complete final verify script passed."
+  },
+  "limits": [
+    "HTTP mock providers; no live user Claude Code, vLLM, Basalt, TensorFold, Ollama or GPU execution.",
+    "Docker Compose runtime not available; static Compose validation only.",
+    "Dedicated worker rejects explicit token limit truncation and falls back; final routed/native responses preserve stop reason and may expose partial output. Missing stop reason cannot establish truncation."
+  ]
+}

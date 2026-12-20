@@ -265,6 +265,7 @@ export function loadConfig(env = process.env) {
     model: contextCompactModel,
     apiKey: env.CONTEXT_COMPACT_API_KEY || '',
     think: booleanValue(env.CONTEXT_COMPACT_THINK, false, 'CONTEXT_COMPACT_THINK'),
+    maxOutputTokens: strictIntValue(env.COMPACT_MAX_OUTPUT_TOKENS, 0, 'COMPACT_MAX_OUTPUT_TOKENS'),
   });
   if (contextCompactUrl && !contextCompactModel) throw new Error('CONTEXT_COMPACT_MODEL is required when CONTEXT_COMPACT_URL is set');
   if (contextCompactModel && !contextCompactUrl) throw new Error('CONTEXT_COMPACT_URL is required when CONTEXT_COMPACT_MODEL is set');

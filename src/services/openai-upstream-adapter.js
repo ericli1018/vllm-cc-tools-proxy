@@ -2,6 +2,7 @@ import { normalizeReasoning } from '../proxy/reasoning-compat.js';
 // Base-model protocol boundary: Anthropic Messages <-> OpenAI Chat Completions.
 // Deliberately does not modify the public Claude Code /v1/messages contract.
 import { HttpError } from '../lib/http.js';
+import { isCompactTokenLimit } from '../proxy/context-compact-budget.js';
 import { systemMessageText } from '../proxy/system-message-text.js';
 
 const textOf = (v) => typeof v === 'string' ? v : Array.isArray(v) ? v.filter(x => x?.type === 'text').map(x => x.text || '').join('\n') : '';
@@ -145,8 +146,8 @@ function anthropicUsage(usage) {
   return { input_tokens: known ? total-cached : total, output_tokens: usage?.completion_tokens || 0,
     ...(known ? { cache_read_input_tokens: cached, cache_creation_input_tokens: 0 } : {}) };
 }
-const stopping = (reason, hasTools) => hasTools || reason === 'tool_calls' ? 'tool_use' : reason === 'length' ? 'max_tokens' : 'end_turn';
-export function toAnthropicMessage(payload, model = '') {
+const stopping = (reason, hasTools, compact = false) => compact && isCompactTokenLimit(reason) ? 'max_tokens' : hasTools || reason === 'tool_calls' ? 'tool_use' : reason === 'length' ? 'max_tokens' : 'end_turn';
+export function toAnthropicMessage(payload, model = '', { compact = false } = {}) {
   const choice = payload.choices?.[0] || {};
   const msg = choice.message || {};
   const content = [];
@@ -155,11 +156,11 @@ export function toAnthropicMessage(payload, model = '') {
   const body = typeof msg.content === 'string' ? msg.content : textOf(msg.content);
   if (body) content.push({ type: 'text', text: body });
   for (const call of msg.tool_calls || []) content.push({ type: 'tool_use', id: call.id, name: call.function?.name, input: parsedArgs(call.function?.arguments, call.function?.name) });
-  return { id: payload.id || `msg_${Date.now()}`, type: 'message', role: 'assistant', model: payload.model || model, content, stop_reason: stopping(choice.finish_reason, Boolean(msg.tool_calls?.length)), stop_sequence: null, usage: anthropicUsage(payload.usage) };
+  return { id: payload.id || `msg_${Date.now()}`, type: 'message', role: 'assistant', model: payload.model || model, content, stop_reason: stopping(choice.finish_reason, Boolean(msg.tool_calls?.length), compact), stop_sequence: null, usage: anthropicUsage(payload.usage) };
 }
 const event = (type, data) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
-function createMessageStream(payload, model) {
-  const msg = toAnthropicMessage(payload, model);
+function createMessageStream(payload, model, options) {
+  const msg = toAnthropicMessage(payload, model, options);
   const data = [event('message_start', { type: 'message_start', message: { ...msg, content: [], stop_reason: null } })];
   msg.content.forEach((block, index) => {
     const base = block.type === 'text' ? { type: 'text', text: '' }
@@ -179,7 +180,7 @@ function createMessageStream(payload, model) {
 // Incremental OpenAI -> Anthropic SSE translation. No complete-response buffering.
 // Tool arguments are forwarded as deltas, then validated on tool close. A malformed
 // partial call fails the stream rather than fabricating a successful tool request.
-async function* translateOpenAIStream(source, model) {
+async function* translateOpenAIStream(source, model, { compact = false } = {}) {
   const decoder = new TextDecoder();
   let pending = '', started = false, textOpen = false, thinkingOpen = false, nextIndex = 0;
   let finishReason = null, completed = false, usage = null;
@@ -275,15 +276,15 @@ async function* translateOpenAIStream(source, model) {
     parsedArgs(tool.arguments, tool.name);
     yield emit('content_block_stop', { type: 'content_block_stop', index: tool.index });
   }
-  yield emit('message_delta', { type: 'message_delta', delta: { stop_reason: stopping(finishReason, tools.size > 0), stop_sequence: null }, usage: usage?.prompt_tokens != null ? anthropicUsage(usage) : { output_tokens: usage?.completion_tokens ?? 0 } });
+  yield emit('message_delta', { type: 'message_delta', delta: { stop_reason: stopping(finishReason, tools.size > 0, compact), stop_sequence: null }, usage: usage?.prompt_tokens != null ? anthropicUsage(usage) : { output_tokens: usage?.completion_tokens ?? 0 } });
   yield emit('message_stop', { type: 'message_stop' });
 }
 
-export async function adaptOpenAIResponse(response, request) {
+export async function adaptOpenAIResponse(response, request, options = {}) {
   if (!response.ok) return response;
   const contentType = (response.headers.get('content-type') || '').toLowerCase();
   if (request.stream && contentType.includes('text/event-stream')) {
-    const body = { [Symbol.asyncIterator]: () => translateOpenAIStream(response.body, request.model) };
+    const body = { [Symbol.asyncIterator]: () => translateOpenAIStream(response.body, request.model, options) };
     return { status: response.status, ok: true,
       headers: { get: name => name.toLowerCase() === 'content-type' ? 'text/event-stream; charset=utf-8' : null },
       body, text: async () => { let result = ''; for await (const bytes of body) result += Buffer.from(bytes).toString('utf8'); return result; },
@@ -291,7 +292,7 @@ export async function adaptOpenAIResponse(response, request) {
   }
   let payload;
   try { payload = JSON.parse(await response.text()); } catch { throw new HttpError(502, 'Invalid OpenAI upstream JSON.', { code: 'vllm_invalid_response', retryable: true }); }
-  const translated = request.stream ? createMessageStream(payload, request.model) : JSON.stringify(toAnthropicMessage(payload, request.model));
+  const translated = request.stream ? createMessageStream(payload, request.model, options) : JSON.stringify(toAnthropicMessage(payload, request.model, options));
   const bytes = Buffer.from(translated);
   return { status: response.status, ok: true, headers: { get: name => name.toLowerCase() === 'content-type' ? (request.stream ? 'text/event-stream; charset=utf-8' : 'application/json') : null },
     body: { async *[Symbol.asyncIterator]() { yield bytes; } }, text: async () => translated };

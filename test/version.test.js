@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { VERSION } from '../src/version.js';
 
-test('V0.29.89 runtime and npm metadata match the release', async () => {
+test('V0.29.90 runtime and npm metadata match the release', async () => {
   const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(VERSION, '0.29.89');
-  assert.equal(packageJson.version, '0.29.89');
+  assert.equal(VERSION, '0.29.90');
+  assert.equal(packageJson.version, '0.29.90');
 });

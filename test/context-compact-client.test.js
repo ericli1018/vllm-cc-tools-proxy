@@ -49,7 +49,7 @@ test('V0.2.28.10 Ollama compact provider uses native api/chat and native think f
   assert.equal(body.model, 'qwen3.6:27b-q4_K_M-cc');
   assert.equal(body.think, false);
   assert.equal('chat_template_kwargs' in body, false);
-  assert.equal(body.options.num_predict, 16384);
+  assert.equal('num_predict' in body.options, false);
 });
 
 test('V0.2.28.10 compact parser discards backend thinking but preserves literal analysis summary text', () => {
