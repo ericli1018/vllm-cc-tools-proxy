@@ -1,3 +1,9 @@
+## V0.29.91 Result Loop & Prefix Diagnostics
+
+Detect repeated failed client tool actions and advise the model to change strategy while continuing the original task. Enabled by default, advisory only (no hard stop). Stable historical notices minimize prefix disruption. Hash-only ingress/egress attribution and append-only suppression default on; raw capture is opt-in and sensitive. Explicit Safeguards requests are not modified by loop detection.
+
+See [configuration, events and limitations](docs/RESULT_LOOP_PREFIX_DIAGNOSTICS_v0.29.91.md).
+
 ## V0.29.90 Compact Token Budget
 
 The dedicated Compact worker no longer forces a 16,384-token output budget.

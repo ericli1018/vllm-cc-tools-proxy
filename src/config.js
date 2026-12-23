@@ -346,6 +346,22 @@ export function loadConfig(env = process.env) {
     classifierAliases: String(env.CLASSIFIER_MODEL_ALIASES || '').split(',').map(x => x.trim()).filter(Boolean),
     prefixStabilizationEnabled: booleanValue(env.PREFIX_STABILIZATION_ENABLED, true, 'PREFIX_STABILIZATION_ENABLED'),
     prefixStabilizationMode: enumValue(env.PREFIX_STABILIZATION_MODE, 'safe', 'PREFIX_STABILIZATION_MODE', ['off', 'audit', 'safe']),
+    toolResultLoop: Object.freeze({
+      enabled: booleanValue(env.TOOL_RESULT_LOOP_ENABLED, true, 'TOOL_RESULT_LOOP_ENABLED'),
+      mode: enumValue(env.TOOL_RESULT_LOOP_MODE, 'advisory', 'TOOL_RESULT_LOOP_MODE', ['observe', 'advisory']),
+      warning: strictIntValue(env.TOOL_RESULT_LOOP_WARNING_COUNT, 3, 'TOOL_RESULT_LOOP_WARNING_COUNT', { min: 2, max: 16 }),
+      escalation: 5, recovery: 8, window: 16,
+      maxNotices: strictIntValue(env.TOOL_RESULT_LOOP_MAX_NOTICES, 8, 'TOOL_RESULT_LOOP_MAX_NOTICES', { min: 1, max: 32 }),
+      interval: 1,
+    }),
+    prefixDiagnostics: Object.freeze({
+      enabled: booleanValue(env.PREFIX_DIAGNOSTICS_ENABLED, true, 'PREFIX_DIAGNOSTICS_ENABLED'),
+      ignoreAppendOnly: booleanValue(env.PREFIX_DIAGNOSTICS_IGNORE_APPEND_ONLY, true, 'PREFIX_DIAGNOSTICS_IGNORE_APPEND_ONLY'),
+      captureEnabled: booleanValue(env.PREFIX_CAPTURE_ENABLED, false, 'PREFIX_CAPTURE_ENABLED'),
+      captureDir: env.PREFIX_CAPTURE_DIR || '/var/lib/vllm-cc-tools-proxy/diagnostics/prefix-capture',
+      captureMaxBytes: strictIntValue(env.PREFIX_CAPTURE_MAX_MB, 256, 'PREFIX_CAPTURE_MAX_MB', { min: 1, max: 4096 }) * MiB,
+      retentionMs: strictIntValue(env.PREFIX_CAPTURE_RETENTION_DAYS, 7, 'PREFIX_CAPTURE_RETENTION_DAYS', { min: 1, max: 30 }) * 86400000,
+    }),
     runtimeClockEnabled: booleanValue(env.PROXY_RUNTIME_TIME_ENABLED, true, 'PROXY_RUNTIME_TIME_ENABLED'),
     runtimeClockTimezone: timeZoneValue(env.PROXY_RUNTIME_TIMEZONE, 'Asia/Taipei', 'PROXY_RUNTIME_TIMEZONE'),
     vllmBaseTimeouts: Object.freeze({

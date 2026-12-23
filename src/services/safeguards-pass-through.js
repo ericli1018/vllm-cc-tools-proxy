@@ -176,7 +176,7 @@ async function relaySafeguardedStream(body, res, { clientModelAlias, limitBytes,
 }
 
 export async function forwardSafeguardedMessages(req, res, config, {
-  request, route, signal, path = '/v1/messages', clientModelAlias = '', onEvent = () => {},
+  request, route, signal, path = '/v1/messages', clientModelAlias = '', onEvent = () => {}, onWire = null, onUsage = null,
 } = {}) {
   if (!hasSafeguardsRequest(request)) {
     throw new HttpError(400, 'A non-empty safeguards request is required for this forwarding path.', { code: 'invalid_safeguards' });
@@ -198,9 +198,13 @@ export async function forwardSafeguardedMessages(req, res, config, {
     onEvent('safeguards_request_forwarded', {
       safeguard_count: request.safeguards.length, stream: request.stream === true, count_tokens: countOnly,
     });
+    const wireRequest = normalizeReasoning(rewriteBaseRequest(request, route.model), reasoningMode(route, config));
+    const wireBody = JSON.stringify(wireRequest);
+    const wireHeaders = backendHeaders(req.headers, route, config);
+    try { onWire?.(wireRequest, wireBody, wireHeaders); } catch {}
     const response = await requestBaseUpstream(target, {
-      method: 'POST', headers: backendHeaders(req.headers, route, config),
-      body: JSON.stringify(normalizeReasoning(rewriteBaseRequest(request, route.model), reasoningMode(route, config))), signal: controller.signal,
+      method: 'POST', headers: wireHeaders,
+      body: wireBody, signal: controller.signal,
     }, config.vllmBaseTimeouts);
     const headers = responseHeaders(response);
     onEvent('safeguards_upstream_status', { http_status: response.status });
@@ -228,6 +232,7 @@ export async function forwardSafeguardedMessages(req, res, config, {
       return { ok, status: response.status };
     }
     const payload = await readUpstreamJson(response.body, limitBytes);
+    if (!countOnly) { try { onUsage?.(payload, headers['request-id'] || headers['x-request-id']); } catch {} }
     if (!countOnly) onEvent('safeguards_response_observed', { response_mode: 'buffered', ...resultMetadata(payload) });
     const result = !countOnly && clientModelAlias && (payload.type === 'message' || Object.hasOwn(payload, 'model'))
       ? { ...payload, model: clientModelAlias } : payload;

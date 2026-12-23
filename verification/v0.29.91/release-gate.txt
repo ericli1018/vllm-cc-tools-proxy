@@ -1,0 +1,37 @@
++ test -f docs/RESULT_LOOP_PREFIX_DIAGNOSTICS_v0.29.91.md
++ test -f change_log/V0.29.91-Result_Loop_Prefix_Diagnostics.md
++ grep -q ^TOOL_RESULT_LOOP_ENABLED= .env.example
++ grep -q ^      TOOL_RESULT_LOOP_ENABLED: compose.yaml
++ grep -q ^TOOL_RESULT_LOOP_MODE= .env.example
++ grep -q ^      TOOL_RESULT_LOOP_MODE: compose.yaml
++ grep -q ^TOOL_RESULT_LOOP_WARNING_COUNT= .env.example
++ grep -q ^      TOOL_RESULT_LOOP_WARNING_COUNT: compose.yaml
++ grep -q ^TOOL_RESULT_LOOP_MAX_NOTICES= .env.example
++ grep -q ^      TOOL_RESULT_LOOP_MAX_NOTICES: compose.yaml
++ grep -q ^PREFIX_DIAGNOSTICS_ENABLED= .env.example
++ grep -q ^      PREFIX_DIAGNOSTICS_ENABLED: compose.yaml
++ grep -q ^PREFIX_DIAGNOSTICS_IGNORE_APPEND_ONLY= .env.example
++ grep -q ^      PREFIX_DIAGNOSTICS_IGNORE_APPEND_ONLY: compose.yaml
++ grep -q ^PREFIX_CAPTURE_ENABLED= .env.example
++ grep -q ^      PREFIX_CAPTURE_ENABLED: compose.yaml
++ grep -q ^PREFIX_CAPTURE_DIR= .env.example
++ grep -q ^      PREFIX_CAPTURE_DIR: compose.yaml
++ grep -q ^PREFIX_CAPTURE_MAX_MB= .env.example
++ grep -q ^      PREFIX_CAPTURE_MAX_MB: compose.yaml
++ grep -q ^PREFIX_CAPTURE_RETENTION_DAYS= .env.example
++ grep -q ^      PREFIX_CAPTURE_RETENTION_DAYS: compose.yaml
++ node --test test/v02991-result-loop.test.js
+✔ streak count, actual arguments, retries, anchored history and progress (7.892871ms)
+✔ standalone Claude reminders and runtime metadata do not mask actual failure loop (0.79036ms)
+✔ observe mode, compact, changed history and token probe do not advance generation (1.018374ms)
+✔ hash-only attribution reports nested changes, suppresses normal append and isolates count (3.140532ms)
+✔ opt-in capture excludes credentials, bounds files and sets permissions (12.239661ms)
+✔ HTTP generation actually receives notices and stable historical prefix, logs wire hashes (95.697625ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 390.806998

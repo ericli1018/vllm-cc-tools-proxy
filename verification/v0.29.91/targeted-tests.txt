@@ -1,0 +1,14 @@
+✔ streak count, actual arguments, retries, anchored history and progress (6.414638ms)
+✔ standalone Claude reminders and runtime metadata do not mask actual failure loop (0.542838ms)
+✔ observe mode, compact, changed history and token probe do not advance generation (0.774157ms)
+✔ hash-only attribution reports nested changes, suppresses normal append and isolates count (2.346036ms)
+✔ opt-in capture excludes credentials, bounds files and sets permissions (11.743109ms)
+✔ HTTP generation actually receives notices and stable historical prefix, logs wire hashes (91.6823ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 325.754002

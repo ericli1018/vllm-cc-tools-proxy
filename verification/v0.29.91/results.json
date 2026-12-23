@@ -1,0 +1,42 @@
+{
+  "version": "0.29.91",
+  "base_version": "0.29.90",
+  "base_archive_sha256": "035e03b27e1dc47b6d762ecd3be26a7ef0da8ec4dde7b6dc7f01a41d5771ebb5",
+  "date": "2026-12-23",
+  "node": "v24.24.0",
+  "full_regression": {
+    "tests": 1585,
+    "passed": 1585,
+    "failed": 0
+  },
+  "syntax": {
+    "files": 210,
+    "status": "pass",
+    "final_changed_files_rechecked": true
+  },
+  "release_gates": {
+    "historical_test_executions_including_full_regression_and_repeated_gates": 3954,
+    "test_runs": 75,
+    "failed_tests": 0,
+    "initial_script_exit": 1,
+    "cause": "New static ENV checks initially had escaped shell variable; corrected in source while script was executing. The corrected final release gate was rerun separately and passed.",
+    "corrected_final_gate": {
+      "tests": 6,
+      "passed": 6,
+      "exit": 0
+    },
+    "single_uninterrupted_final_verify_run": false
+  },
+  "targeted": {
+    "new_tests": 6,
+    "passed": 6,
+    "failed": 0,
+    "safeguards_and_loop_related_earlier_run": 22
+  },
+  "limitations": [
+    "Mock HTTP backends; no live Claude Code, vLLM, Basalt, TensorFold or GPU run.",
+    "Docker not installed; static configuration checks only.",
+    "No injection for explicit native/local Safeguards, classifier and public OpenAI calls.",
+    "Wire diagnostics coverage excludes transparent bypass and independent workers; cannot establish GPU KV reuse."
+  ]
+}

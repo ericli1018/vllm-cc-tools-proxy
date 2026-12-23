@@ -1,7 +1,7 @@
-482d9bde1139e975e1477a2620b6246e7b1d56b690930c0bc23f0dd6bf05ce2a  ./.env.example
+edf24e0c86b268938c2387d18421de0b34ead34092f38c29b57eaed11ea83ae0  ./.env.example
 c25243596674d1d745ee7ef3c93b7cf72ee01b3d59702c81594c60e9ed2ce4ae  ./.gitignore
 0ad6856338f82966a546301aba13f36bd009b52959aff64cedf969571982343b  ./LICENSE
-6568f7019feaf84064fe2bd51314793914dea15935a1386494616d5cdda26cee  ./README.md
+ef98f58e9fd8b32fbc6f7978be9c8b4eb0aaca5567499dae16e8ad1437af8c42  ./README.md
 bb3d22aa75f52ce3ed58106de3b32bf9a4b11be5c34c4ce4b9067637f7fde509  ./change_log/CHANGELOG.md
 4ae45485d557282e1f69af6761ba2fe696caac83bcda64cec0b657e0bb1c360c  ./change_log/V0.2.10-更新說明.md
 e425f8e961ddb175d9035c190bf7255c6761a030e5ab0aa22e0599a182a2b292  ./change_log/V0.2.11-更新說明.md
@@ -193,7 +193,8 @@ fabe92ae56ece0bf9a1535ee96b1688734784c0522e5f5ac299de8a9af44a66b  ./change_log/V
 9e84b8e03e098da600fa397596999747e43a55bcaec1772b999fcfdc8fc4295b  ./change_log/V0.29.9-實作與驗證報告.md
 9881b8740fd56667ff7fdd4b76aa6e9e5cebdce9b580be8b32e4f4139206dbd5  ./change_log/V0.29.9-更新說明.md
 b8d5f04690b698b0417400b1ac96731d61ce38574c0df01dfba1197572fea17b  ./change_log/V0.29.90-Compact_Token_Budget.md
-38d75a0b0772b61c882f4bd5e1d36b11495b6b0f537015349c2dd9a3d4f04fc8  ./compose.yaml
+203bacf9a33afc8daf875d9b3cb76d934605631f83188653d4fc78503da2a548  ./change_log/V0.29.91-Result_Loop_Prefix_Diagnostics.md
+c2b0d3d119ae1957a73ec8219b499682d80042d1db8b0ddc4579bd6452e99921  ./compose.yaml
 fabe92ae56ece0bf9a1535ee96b1688734784c0522e5f5ac299de8a9af44a66b  ./docs/AUTO_MODE_CACHE_v0.29.88.md
 3fe99dcd49e4eef936fd056f94e7145ec4321f3a589437a08e9e34a948a6bd9c  ./docs/COMPACT_TOKEN_BUDGET_v0.29.90.md
 e455f6fb62a03a6086ecf23498dc7879be43abc2f30c93fa56cde8ea1008a9e0  ./docs/LOCAL_SAFEGUARDS_v0.29.86.md
@@ -218,6 +219,7 @@ e937d028b5336e20bced3e49a12e771195bc3b7b10ad5afc51946f75d620e27d  ./docs/PACKAGE
 1e1e1c01ba0d73e330f5be6b6063219a037aaa6d72ebad48ced16fc2424e96b7  ./docs/PREFIX_STABILIZATION_v0.29.87.md
 d7923542ca0c2d348872de0dd33875cac07071775c4d1008c510225194b3ccf5  ./docs/PROGRESS_TIMELINE_ONLY_v0.29.70.md
 093adaa438b3fcade3e2cde3bcf0e4acebcdf794ff3bdc1eafd28abb0825278b  ./docs/PROXY_API_AUTH_v0.29.75.md
+3210ed35ef585c835554e53d5d2b5ec6b611081328c372d0c3fd87cd01a28f6b  ./docs/RESULT_LOOP_PREFIX_DIAGNOSTICS_v0.29.91.md
 5a51169fc01f88f4c9bd78f0469913b48e73a964af2838c3c8a0c409311c7007  ./docs/ROUTED_RESPONSE_MODEL_ALIAS_v0.29.80.md
 4197a5d5b115d276ea030b8a95b43deaf54e6a248e8c3a25606b31594c6ef85f  ./docs/ROUTE_PATTERNS_AND_SAFEGUARDS_v0.29.85.md
 182c9acca16b4f59fad86ca96e43b15a77348c0ec3203013fe20bcdd08140382  ./docs/RUNTIME_CONTEXT_CACHE_STABILITY_v0.29.82.md
@@ -227,12 +229,12 @@ c581d6ef4320c996d4e988fb976bfc617de0eed749ae03a7f69af7c40db56fed  ./docs/TOKEN_C
 0b156b045d5c1ef725395dbd2996dc132307c13e45050baa454b5e98c51341cc  ./docs/UNIFIED_API_ROUTING_SPEC_v0.29.76.md
 04545dd5451a5a811d4ed99fdd22b06936a3fd8ccb814d8abc140d049d8b0298  ./docs/UNIFIED_API_ROUTING_v0.29.76.md
 7bdd1033f74931d8019c50db43b9124e4a5f34738f5da45f91efc3018b07c949  ./docs/superpowers/plans/2026-11-21-runtime-context-cache-stability.md
-fe6a3184ca674375fd00497dc12af4bdf8922747aae98bd179e014f9d4c0d18c  ./package-lock.json
-c04f0cd85a9683b0372e360bd470b5398ba8c0e4b018d50655e23176f8202ea3  ./package.json
+1fd61d5b612b07418b3ba8954e59dd4d814d6bc3de9d5d8df939d1231a9c322b  ./package-lock.json
+6bb36bc9c6c2ac48f4593c9ee3f6738d687a7c572022dbb6326d7bb37cf5dd46  ./package.json
 5bbff890d608fab82e886174930766476a32d0f08181b3d4a97687097604a096  ./scripts/cc-tool-proxy-statusline.js
 887be3109524a8ad3253e4b01d5623aa801b5f907a3b9230c892b0d33c02ff60  ./scripts/check-syntax.js
 7eebca9ee7462211a850f3fec324cc811938198825059d308d1469c94509c5e5  ./scripts/package.sh
-6e7cba51a681912906713b06b5e535de26c88f19375be89ee016851ca93f7cf8  ./scripts/verify.sh
+ea228f91159f6081ae9ea0657f4fbfe0bfbe51c59253bf4d3fe31c703870d8da  ./scripts/verify.sh
 b7dd0aed384eaf2ada8625652632faeafb2735ae468a3920cb492d2084df86de  ./src/app.js
 4c0b29903f7913663fc4a7342a039b0b4e48507a361dce5b2a3fbc03af111da3  ./src/cache/cache-key.js
 34d3935ba4f66016473752d3eb48b6b43a5a885afdeba030bc3d2217ad7a17f5  ./src/cache/document-source-cache.js
@@ -240,7 +242,7 @@ b7dd0aed384eaf2ada8625652632faeafb2735ae468a3920cb492d2084df86de  ./src/app.js
 b50ad655ecc23ede9d8625827f1bfe05737eb52d219f3c51cd0c36b268ca7a19  ./src/cache/media-continuation-cache.js
 2e7187d30350df03d98c10a2f8ff1c78a1314b12f84136f950e1ff26c7b78c89  ./src/concurrency/admission-controller.js
 ed978437305b8d1cc3569765ad37f692a764e144cec79fc11c2d9d4ba64c83b8  ./src/concurrency/semaphore.js
-3ae6b7b62fbac36b039846787e6a915b6c7ce22eef40b58a5d5620078647702e  ./src/config.js
+cc1a31cfc71cd58a98bd83e3be6d34991ae9f088370396eadd2838dcc791419b  ./src/config.js
 55d17d18b1b8f387d40728678259308eb40ce73f8b140adc180a8eba9241690e  ./src/i18n/response-language.js
 a465a60e2fa493354abad85aaa1a3b3dd3884d4eb1b9bcbb2dbcd26970915a3b  ./src/index.js
 29c7827682b7c45f3331c533db10ad528d57bc36407a9aaa8e3f9db0cc334a39  ./src/lib/http.js
@@ -278,6 +280,7 @@ a15f1fffae8a8e497a695d8fdbcc53a0a3b5bb4ae1bd0e323eb195ad0685f836  ./src/proxy/me
 3ecf1770a637e3a31e3069a194a3064a9de95cd4bfa7d937c8ffacc60334e0a7  ./src/proxy/model-router.js
 a9955cd0ec2f2a36a91e262af58d3e032d5a74090a516eda14f6ae6fec4d166a  ./src/proxy/native-web-tools.js
 4903e86d7ad54f9509d0a234b20c11cdf525c36e46718858ee1067a3c7526aa8  ./src/proxy/pdf-page-scope.js
+280ad7213bf0ec507b642083c4694b09985a328e4735a7a90587eb644c96d8f2  ./src/proxy/prefix-attribution.js
 0aa3ef302e6abcb25735a91ed0978dcf389c311796d2c7a7d5df406a59c8a7ad  ./src/proxy/prefix-stabilizer.js
 4cb6207ceb4ec87d8bebd7ac45fd2a3dc6027c1cd8573325b057fd21f5322007  ./src/proxy/progress.js
 b779d3be7584d6c64b5a801ad6443870ed42f4e17b0668e4bf1f4d36a25ff93b  ./src/proxy/protocol-diagnostic-store.js
@@ -290,6 +293,7 @@ b779d3be7584d6c64b5a801ad6443870ed42f4e17b0668e4bf1f4d36a25ff93b  ./src/proxy/pr
 bfe87795ca4422e0c5999bd988d0f91feee96b50c9ff56fec93e8b0bd5d5ff32  ./src/proxy/server-capabilities.js
 c685015c9891a18e7bae8a136cf50356ae4d6ba831f3e909b6b466ab19bf7898  ./src/proxy/system-message-text.js
 355fd8233d68a19707b4d4b9fddbd817940204bf1d6cc8201fbe85f67a6f39d0  ./src/proxy/tool-reference-compat.js
+f8f0516fcdf9de5f4517abe62d2fbfd80975e3e28322c11db836fea9a9d9c6be  ./src/proxy/tool-result-loop.js
 d976b3239f7d090e97265f832d3e529bf78cfc9fab5584e615d17bf698bdf2c9  ./src/proxy/tool-search.js
 5f21d2ebed82df718efa4faa4d2d77c5ff2cd3a2167a3f417e0287ba1ccffea2  ./src/proxy/web-result-contract.js
 351f115ef89c988c195893520dfd536c9847ce42d7169a3911bfbe52d2a7cab7  ./src/proxy/web-tool-diagnostic-trace-store.js
@@ -304,13 +308,13 @@ ebc0b660afb31b262a2b0b3617823c63aa6a9f96fb4c0fbc3d5f008e56139016  ./src/proxy/we
 d81b95bebf8ec99f5bcadf3af4440f114d3981b389340f940cdab19b260f4214  ./src/services/final-language-repair.js
 ab97522e23fdf8751f7c5b2e0c601b258b8358c23217e37c7bd0c7be505b2c8d  ./src/services/openai-client-adapter.js
 9a9b79b3b2f7b000afed08af296c7588a9e1c9ffbe2097f3f42e705caed4791b  ./src/services/openai-upstream-adapter.js
-b82b61c753c7606c3551658c6c846f42375c71affdb849d7e9c5aa7628825cd6  ./src/services/proxy-server.js
-5369eb5081d6c5b393bc4079c085065d4ad570f548023a65776fadd6f5a6bb8c  ./src/services/safeguards-pass-through.js
+8b4b01ee2311092a864a6a3f367cb060e656aaa5117b33fc207f4700e3d05dd9  ./src/services/proxy-server.js
+29645ecd7122d1ad3e64ec473c2937a9c6ce0a8aae986e38e73f419443f87a96  ./src/services/safeguards-pass-through.js
 bc1dd3028efddeb5698c1eb708e6c2fa995e6ad347c880df6d0dd4f6b6ec0c63  ./src/services/safeguards-reviewer.js
 ecc783521653674dbdad1372732c95231b36e1a22a15f82f0edc1377a9977572  ./src/services/safeguards-session.js
 7ae9f270b0de68584bdb3aceedafd7c95a4faeddd51bbf665dac8c935d418158  ./src/services/token-count.js
 0ebeec63c60e3e799d99afc5b5e04fa0f92cc6e106817e769709c65808eb795b  ./src/services/web-fetch-processor.js
-a18cc4a028da348e8ee6c9eb717ea11665b2e21a1b3247db5f409f65abf48129  ./src/version.js
+c264d1dffcec2d431306db4235be1ba6c657638b5ba4462249e9d5ad57e5066a  ./src/version.js
 92ce1bb70585bb8f516b7ff48b5d0e2924140df5e264cd4c96cd2f1ca0d5f916  ./src/visual/asset-registry.js
 d31b04f4fe723a844293e02987abad97df0c24128fd1d4ba65ee2c7f586ff184  ./src/visual/crop-errors.js
 4e5e0baeb669557d7ba8fe4ccc6c7d4387619768d54a6ec7c01f1873a09b1eef  ./src/visual/directed-vision.js
@@ -380,7 +384,7 @@ f6cd834b0babbe0dbdafa4965c851bc195e8e6314e59858cbfd4f4e4fd76727a  ./test/pdf-zoo
 6596e106a0da57382fbffb2378ef7ff23d8ae6984319cabd62264385a0d5739a  ./test/protocol-diagnostic-store.test.js
 3225f521d670f5d466c570a97934b4f34181c56469f1933ffaac64d684ecb4e5  ./test/protocol-diagnostics.test.js
 864ada5301264eac95cc5cb0fef5a8a20b7115686f604396ec30e8882f32afbd  ./test/proxy-auth.test.js
-4a53838ba4c3515d3a27305fc5a51071dbc126a4d11881048aa55e36acb16967  ./test/proxy-server.test.js
+b010adbcd0bf4a2637001faaa5edcc3b6fe721892b8d428019d5d885cc33e15e  ./test/proxy-server.test.js
 5297cc5f97a7d62cfa5f843c92cc30a9efe82b67eaec34de3d3bb4092992d7b7  ./test/response-language.test.js
 211c5e726711e9a857d96d94b0198058ba95abc6038b3e3f9d6c48d0a7bd6908  ./test/runtime-telemetry.test.js
 00d60cb9025e540ef4f6fd75606310cd792d3ef41b1c8f88e7b807e53b2355ba  ./test/server-capability-discovery.test.js
@@ -434,7 +438,8 @@ ec5145a16a05179740eec4684fafd102075bbf382e7266f12e1d97ea241148df  ./test/v02987-
 f709fe2e29a4df02a1aecd374ecefc90da02d06af58054a994c386dfe16aca05  ./test/v02988-classifier.test.js
 39342ef44d65d2a105e81d340ee256c0b358b6f37925845f8f227fb1cc0d3c97  ./test/v02989-compat.test.js
 74fc0b0be05faf6ad9915585e9b2da03130b322abf4213783fa49466f5bc102e  ./test/v02990-compact-budget.test.js
-18c3625d5c884117bb9170d2bda0c73af67ff353aac22feb7bb900aab02f011e  ./test/version.test.js
+5f10934565b6faebe87caa9dcec77f2325f81f997b1926218699061a969b6890  ./test/v02991-result-loop.test.js
+6714b463e327e7c7e3c5de1b1841c2dd87cfb5468f7aaf06ef56cc60bcb29b5a  ./test/version.test.js
 46dea204afa131b94b1fe06bfbca5ad1fddd995ba4ef53945e6f814f36e9afa7  ./test/vision-client.test.js
 2c02262ebf5c09495263db03866d3c820ea2aa61ac60eaa2c4e230334cf0b8f6  ./test/vllm-busy-retry.test.js
 7e6caa6c43d0af8ebda2b95c4a9dfac84812e6aab9f0c6f23b1961520b350b6b  ./test/web-fetch-processor.test.js
@@ -458,3 +463,9 @@ ec1780cc4c0ec0381e839ba2248f7b45867b65f4dce9cee6dcaa971f304b3b43  ./verification
 58eb16c358c079fe8e454af9622620155602f5578f2a4912405d1fe0eabafcf2  ./verification/v0.29.90/targeted-tests.txt
 39a26c3c5c33cc45a13becffdef88d09a86938498c65c25a926138bdf01759c6  ./verification/v0.29.90/verify-script.txt
 23e78ae8956758f7811aa03152c6fb6cb0382f82dba992782b7602db8fbc3672  ./verification/v0.29.90/version-regression.txt
+0af4781eeb99a5b3c75bdc15db50fc92f77e67c9c94fc1cab65f02714f56d6d6  ./verification/v0.29.91/final-regression.txt
+a7132a4e134e0baad1e3f1135dea04ceb3be1b444e1412dd7b05f7de5581ec08  ./verification/v0.29.91/historical-gates.txt
+f443e277c0804a22ff2410cbe44531f67e8d84599e5ceb0afe25bbf111b22778  ./verification/v0.29.91/release-gate.txt
+1ae325279626158ac3833c7d9229668df98b7305b80a41b84e6439596053a603  ./verification/v0.29.91/results.json
+8a0379e4dcd34daeae98c5b0630b6024d8393c11f1b7b3eb264e33403aaf38c2  ./verification/v0.29.91/safeguards-and-loop-tests.txt
+ceefaf706d89218711e308966185da237d22560657b5503798aa4b096cae21d4  ./verification/v0.29.91/targeted-tests.txt

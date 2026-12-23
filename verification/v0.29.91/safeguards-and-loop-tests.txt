@@ -1,0 +1,30 @@
+✔ V0.29.86 native safeguards rejects message_stop disguised as ping before releasing a completed review (62.777139ms)
+✔ V0.29.86 native safeguards rejects message_delta disguised as ping before releasing a completed review (17.941717ms)
+✔ V0.29.86 native safeguards rejects ping disguised as message_stop before releasing a completed review (13.966762ms)
+✔ V0.29.86 native safeguards rejects vendor event disguised as message_stop before releasing a completed review (7.995297ms)
+✔ V0.29.86 native safeguards rejects nameless event disguised as message_stop before releasing a completed review (7.680142ms)
+✔ V0.29.86 native safeguards rejects message_stop without JSON type before releasing a completed review (8.492687ms)
+✔ V0.29.86 native safeguards rejects message_stop with non-string JSON type before releasing a completed review (6.009723ms)
+✔ V0.29.86 native safeguards rejects message_stop with unknown JSON type before releasing a completed review (6.953577ms)
+✔ V0.29.86 native safeguards rejects message_delta without data before releasing a completed review (8.251483ms)
+✔ V0.29.86 native safeguards rejects message_delta with empty data before releasing a completed review (6.935589ms)
+✔ V0.29.86 native safeguards rejects message_stop without data before releasing a completed review (4.738666ms)
+✔ V0.29.86 native safeguards rejects message_stop with empty data before releasing a completed review (6.695798ms)
+✔ V0.29.86 native safeguards rejects whitespace message_stop without data before releasing a completed review (4.539035ms)
+✔ V0.29.86 native safeguards rejects whitespace message_stop without JSON type before releasing a completed review (4.974833ms)
+✔ V0.29.86 native safeguards rejects whitespace message_stop with invalid JSON before releasing a completed review (5.708078ms)
+✔ V0.29.86 native safeguards preserves unknown event data and genuine provider verdicts (5.876122ms)
+✔ V0.29.86 native safeguards rejects an ambiguous terminal event before any final delta (7.217064ms)
+✔ streak count, actual arguments, retries, anchored history and progress (10.472062ms)
+✔ observe mode, compact, changed history and token probe do not advance generation (1.422125ms)
+✔ hash-only attribution reports nested changes, suppresses normal append and isolates count (4.212543ms)
+✔ opt-in capture excludes credentials, bounds files and sets permissions (41.839795ms)
+✔ HTTP generation actually receives notices and stable historical prefix, logs wire hashes (110.327857ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 510.163056

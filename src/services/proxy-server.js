@@ -49,6 +49,8 @@ import { isExplicitVllmBusyResponse, waitForRetry } from './base-busy-retry.js';
 import { VERSION } from '../version.js';
 import { RuntimeTelemetry } from '../proxy/runtime-telemetry.js';
 import { RuntimeClockRegistry, injectRuntimeClockReminder } from '../proxy/runtime-clock.js';
+import { ToolResultLoopDetector } from '../proxy/tool-result-loop.js';
+import { PrefixAttribution, PrefixCapture } from '../proxy/prefix-attribution.js';
 import { PrefixStabilizer, prefixSessionKey } from '../proxy/prefix-stabilizer.js';
 import {
   DirectedVisualStore,
@@ -202,6 +204,20 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
     });
     return bufferedUpstreamResponse({ status: 200, ok: true, headers: { get: () => 'application/json' } }, JSON.stringify(payload));
   }
+  const wireRequest = openaiBackend ? toOpenAIRequest(upstreamRequest, {
+    mapThinkingBudget: selectedRoute.thinkingBudgetEnabled ?? config.vllmOpenaiThinkingBudgetEnabled ?? false,
+    thinkingBudgetFormat: selectedRoute.thinkingBudgetFormat, reasoningCompatMode: mode,
+  }) : upstreamRequest;
+  const wireBody = JSON.stringify(wireRequest);
+  const wireHeaders = openaiBackend ? { 'content-type': 'application/json', ...(selectedRoute.apiKey ? { authorization: `Bearer ${selectedRoute.apiKey}` } : {}) } : anthropicHeaders;
+  const ctx = baseRouteContext.getStore();
+  const countOnly = path.endsWith('/count_tokens');
+  const ordinal = ctx ? (countOnly ? (ctx.diagCountOrdinal = (ctx.diagCountOrdinal || 0)+1) : (ctx.diagOrdinal = (ctx.diagOrdinal || 0)+1)) : 0;
+  const lane = `${ctx?.purpose || 'general'}:${path}:${ordinal}`;
+  if (ctx?.attribution) {
+    ctx.diagLast = { requestId: ctx.requestId, lane, ordinal, start: Date.now() };
+    ctx.attribution.observe('egress', wireRequest, { key: ctx.diagKey, requestId:ctx.requestId, headers:wireHeaders, raw:wireBody, lane, ordinal, countOnly });
+  }
   const retryIntervalMs = Number.isFinite(Number(config.vllmBusyRetryIntervalMs))
     ? Math.max(1, Number(config.vllmBusyRetryIntervalMs))
     : 15_000;
@@ -216,11 +232,8 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
     try {
       response = await requestBaseUpstream(openaiBackend ? upstreamEndpoint(selectedRoute.url, '/v1/chat/completions') : upstreamEndpoint(selectedRoute.url, path), {
         method: 'POST',
-        headers: openaiBackend ? { 'content-type': 'application/json', ...(selectedRoute.apiKey ? { authorization: `Bearer ${selectedRoute.apiKey}` } : {}) } : anthropicHeaders,
-        body: JSON.stringify(openaiBackend ? toOpenAIRequest(upstreamRequest, {
-          mapThinkingBudget: selectedRoute.thinkingBudgetEnabled ?? config.vllmOpenaiThinkingBudgetEnabled ?? false,
-          thinkingBudgetFormat: selectedRoute.thinkingBudgetFormat, reasoningCompatMode: mode,
-        }) : upstreamRequest),
+        headers: wireHeaders,
+        body: wireBody,
         signal,
         onResponseChunk: typeof onResponseChunk === 'function'
           ? (bytes) => { if (forwardChunks) onResponseChunk(bytes); }
@@ -233,6 +246,7 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
       });
     }
 
+    if (ctx?.diagLast) ctx.diagLast.upstreamRequestId = response.headers?.get('request-id') || response.headers?.get('x-request-id') || null;
     if (!retryBusy || ![429, 503].includes(response.status)) {
       forwardChunks = true;
       if (openaiBackend && response.ok) response = await adaptOpenAIResponse(response, upstreamRequest, { compact: baseRouteContext.getStore()?.compact === true });
@@ -271,6 +285,11 @@ async function fetchUpstream(request, config, incomingHeaders, signal, path = '/
   }
 }
 
+function recordPrefixUsage(payload) {
+  const ctx = baseRouteContext.getStore(), last = ctx?.diagLast;
+  if (last) ctx.attribution?.outcome(payload, { ...last, upstreamRequestId: last.upstreamRequestId || payload?.id, elapsedMs: Date.now()-last.start });
+}
+
 async function callUpstreamJson(request, config, incomingHeaders, signal, path = '/v1/messages', { onResponseChunk = null, onBusyEvent = null } = {}) {
   const response = await fetchUpstream({ ...request, stream: false }, config, incomingHeaders, signal, path, { onResponseChunk, onBusyEvent });
   const text = await response.text();
@@ -283,6 +302,7 @@ async function callUpstreamJson(request, config, incomingHeaders, signal, path =
       code: payload?.error?.type || 'vllm_request_failed', retryable: response.status >= 500, details: payload?.error,
     });
   }
+  if (path === '/v1/messages') recordPrefixUsage(payload);
   return path === '/v1/messages' ? restoreRoutedClientModel(payload) : payload;
 }
 
@@ -318,6 +338,7 @@ async function callUpstreamManagedStream(request, config, incomingHeaders, signa
         ...(typeof onCheckpoint === 'function' ? { onCheckpoint } : {}),
         ...(typeof onStreamSummary === 'function' ? { onComplete: onStreamSummary } : {}),
       });
+      recordPrefixUsage(collected);
       return restoreRoutedClientModel(collected);
     } catch (error) {
       if (error?.code === 'vllm_invalid_stream' && error?.details && typeof error.details === 'object') {
@@ -333,7 +354,7 @@ async function callUpstreamManagedStream(request, config, incomingHeaders, signa
   // Compatibility fallback for upstreams that ignore stream=true and still return one JSON Message.
   // Raw body chunks are still counted by requestBaseUpstream, but live token activity requires SSE.
   const text = await response.text();
-  try { return restoreRoutedClientModel(text ? JSON.parse(text) : {}); } catch {
+  try { const payload = text ? JSON.parse(text) : {}; recordPrefixUsage(payload); return restoreRoutedClientModel(payload); } catch {
     throw new HttpError(502, 'vLLM returned neither Anthropic SSE nor valid JSON for a managed model round.', {
       code: 'vllm_invalid_stream', retryable: true, details: { content_type: contentType, body_prefix: text.slice(0, 1000) },
     });
@@ -718,6 +739,18 @@ export function createProxyServer(config, dependencies = {}) {
   const runtimeTelemetry = dependencies.runtimeTelemetry || new RuntimeTelemetry();
   const runtimeClockRegistry = dependencies.runtimeClockRegistry || new RuntimeClockRegistry();
   const prefixStabilizer = dependencies.prefixStabilizer || new PrefixStabilizer();
+  const resultLoopDetector = new ToolResultLoopDetector();
+  const diag = config.prefixDiagnostics || {};
+  const emitPrefix = (event, fields) => log(config, event.endsWith('_error') || event.endsWith('_diff') ? 'warn' : 'info', event, fields);
+  const capture = diag.captureEnabled ? new PrefixCapture({ dir: diag.captureDir, maxBytes: diag.captureMaxBytes, retentionMs: diag.retentionMs, emit: emitPrefix }) : null;
+  const attribution = new PrefixAttribution({ enabled: Boolean(diag.enabled), ignoreAppendOnly: diag.ignoreAppendOnly, emit: emitPrefix, capture });
+  const provenance = { version: VERSION, capture_enabled: Boolean(capture), append_only_suppressed: diag.ignoreAppendOnly !== false,
+    prefix_stabilization: config.prefixStabilizationMode, runtime_clock: Boolean(config.runtimeClockEnabled),
+    result_loop_enabled: Boolean(config.toolResultLoop?.enabled), result_loop_mode: config.toolResultLoop?.mode,
+    safeguards_mode: config.safeguards?.mode };
+  if (diag.enabled || capture) emitPrefix('prefix_attribution_boot', provenance);
+  capture?.enqueue({ kind: 'boot', ...provenance });
+
   // Session-local, process-memory only; bounded to avoid unbounded tool-result retention.
   const sessionToolLedgers = new Map();
   const sessionLedgerTtlMs = 30 * 60 * 1000;
@@ -1446,11 +1479,20 @@ export function createProxyServer(config, dependencies = {}) {
       const hasSafeguards = hasSafeguardsRequest(original);
       const classifier = isClassifierRequest(original, config.classifierAliases || [], hasSafeguards)
         && !classifyClaudeCodeCompactRequest(original).compact;
+      const prefixKey = prefixSessionKey(req.headers, original, JSON.stringify([
+        'messages', hasSafeguards ? 'safeguards' : (!original.tools?.length ? 'plain:' + purposeHash('sha256').update(JSON.stringify(original.system ?? null)).digest('hex') : 'general'), original.model, pinnedBaseRoute.url, pinnedBaseRoute.model, pinnedBaseRoute.protocol,
+      ]));
+      const purpose = classifier ? 'classifier' : hasSafeguards ? 'safeguards' : classifyClaudeCodeCompactRequest(original).compact ? 'compact' : 'general';
+      const diagKey = prefixSessionKey(req.headers, original, JSON.stringify(['diagnostics', purpose, original.model, pinnedBaseRoute.url, pinnedBaseRoute.model, pinnedBaseRoute.protocol]));
+      const diagContext = { attribution, diagKey, purpose, diagOrdinal: 0 };
+      Object.assign(baseRouteContext.getStore(), diagContext);
+      attribution.observe('ingress', original, { key: diagKey, requestId, raw: rawBody, headers: req.headers,
+        lane: purpose, countOnly: messagesPath.endsWith('/count_tokens') });
       if (!classifier && !hasSafeguards && original.stream !== true && original.messages?.length === 2 && !original.tools?.length) {
         log(config, 'info', 'classifier_candidate_observed', { requestId, model: original.model, confirmed: false });
       }
       if (classifier) {
-        baseRouteContext.enterWith({ route: pinnedBaseRoute, requestId, clientModelAlias, classifier: true });
+        baseRouteContext.enterWith({ route: pinnedBaseRoute, requestId, clientModelAlias, classifier: true, ...diagContext });
         const started = Date.now();
         const payload = await callUpstreamJson(original, config, req.headers, abortController.signal, messagesPath);
         log(config, 'info', 'classifier_cache_usage', { requestId, request_purpose: 'classifier',
@@ -1459,9 +1501,6 @@ export function createProxyServer(config, dependencies = {}) {
         completed = true;
         return sendJson(res, 200, payload);
       }
-      const prefixKey = prefixSessionKey(req.headers, original, JSON.stringify([
-        'messages', hasSafeguards ? 'safeguards' : (!original.tools?.length ? 'plain:' + purposeHash('sha256').update(JSON.stringify(original.system ?? null)).digest('hex') : 'general'), original.model, pinnedBaseRoute.url, pinnedBaseRoute.model, pinnedBaseRoute.protocol,
-      ]));
       let prefixResult = prefixStabilizer.stabilize(original, {
         key: prefixKey,
         enabled: config.prefixStabilizationEnabled !== false,
@@ -1504,6 +1543,8 @@ export function createProxyServer(config, dependencies = {}) {
           request: compact ? applyCompactOutputBudget(original, compactOutputPolicy(safeguardedRoute, config)) : original,
           route: safeguardedRoute, signal: abortController.signal,
           path: messagesPath, clientModelAlias,
+          onWire: (body, raw, headers) => attribution.observe('egress', body, { key: diagKey, requestId, raw, headers, lane: 'safeguards:native', ordinal: 1, countOnly: messagesPath.endsWith('/count_tokens') }),
+          onUsage: (payload, upstreamRequestId) => attribution.outcome(payload, { requestId, lane: 'safeguards:native', ordinal: 1, upstreamRequestId }),
           onEvent: (event, fields) => log(config, fields?.results_present === false ? 'warn' : 'info', event, { requestId, ...fields }),
         });
         completed = true;
@@ -1545,6 +1586,16 @@ export function createProxyServer(config, dependencies = {}) {
           continuation: toolResultContinuation,
           registry: runtimeClockRegistry,
         });
+      }
+      let loopResult = { request: original, changed: false };
+      if (!hasSafeguards) {
+        try {
+          loopResult = resultLoopDetector.apply(original, { key: prefixKey,
+            config: { ...config.toolResultLoop, maxRequestBytes: config.limits.maxRequestBytes },
+            compact: classifyClaudeCodeCompactRequest(original).compact, countOnly: messagesPath.endsWith('/count_tokens') });
+          for (const {event,...fields} of loopResult.events) log(config, 'info', event, { requestId, ...fields });
+          if (loopResult.changed) { original = loopResult.request; rawBody = Buffer.from(JSON.stringify(original)); }
+        } catch { log(config, 'warn', 'tool_result_loop_error', { requestId }); }
       }
       const mediaHistory = applyMediaHistoryBudget(original, config, pinnedBaseRoute, 'ingress');
       const mediaHistoryRewritten = mediaHistory.changed;
@@ -1711,8 +1762,8 @@ export function createProxyServer(config, dependencies = {}) {
             ]),
         ),
       };
-      let requestRewritten = prefixResult.changed || mediaHistoryRewritten || runtimeClockRewritten;
-      let historyRewritten = mediaHistoryRewritten || runtimeClockRewritten;
+      let requestRewritten = prefixResult.changed || mediaHistoryRewritten || runtimeClockRewritten || loopResult.changed;
+      let historyRewritten = mediaHistoryRewritten || runtimeClockRewritten || loopResult.changed;
       let cleanedMessages = original.messages;
       if (hasProgressHistory(cleanedMessages)) {
         cleanedMessages = stripProgressHistory(cleanedMessages);
@@ -1799,7 +1850,7 @@ export function createProxyServer(config, dependencies = {}) {
             dedicated_compact_overridden: Boolean(pinnedBaseRoute.alias && config.contextCompact?.enabled),
           });
           runtimeTelemetry.updateRequest(requestId, { phase: 'compact', detail: compactRoute.model || original.model || '' });
-          await baseRouteContext.run({ route: compactRoute, requestId, clientModelAlias, compact: true }, async () => {
+          await baseRouteContext.run({ ...baseRouteContext.getStore(), route: compactRoute, requestId, clientModelAlias, compact: true, purpose: 'compact' }, async () => {
             if (compactRequest.stream !== true) {
               const payload = await callUpstreamJson(compactRequest, config, req.headers, abortController.signal);
               await sendClientMessage(payload);
